@@ -78,6 +78,22 @@ groups:
 The card reads its weights and per-component points from the scorer rather than restating them, so
 retuning `src/score.js` updates the UI automatically.
 
+### The vocabulary
+
+`VOCABULARY` holds ~276 terms across languages, processing engines, warehouses, ingestion, modelling,
+orchestration, streaming, data quality, catalog, BI, databases, cloud, MLOps, LLM tooling, platform
+and backend. It is wrapped in a `Set`, so adding a term that already exists is harmless.
+
+Two things to keep in mind when extending it:
+
+- **Adding tools you do not have lowers your scores, correctly.** A term in the posting that the
+  profile cannot claim becomes a counted gap instead of being invisible. Adding Fivetran and Monte
+  Carlo moved one sample posting from 76 to 71 &mdash; the 76 was flattering, not accurate.
+- **Avoid short or ordinary words.** Matching is whole-term over the posting text, so a two-letter
+  entry like `go` fires on "we go fast" and invents a gap. `golang` is in the list; bare `go` is
+  deliberately not, and the same reasoning rules out `mode`, `sigma`, `cube` and `coalesce` as
+  product names.
+
 The model still does what it is reliably good at: extracting company, title, location, type,
 stated experience and salary for display and tracking.
 
