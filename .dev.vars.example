@@ -8,7 +8,11 @@ APPS_SCRIPT_URL = "https://script.google.com/macros/s/XXXX/exec"
 
 # Optional overrides (defaults live in wrangler.toml):
 # MODEL_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
-# MODEL_NAME = "gemini-2.5-flash"
+# MODEL_NAME = "gemini-3.8-flash"      # or "gemini-flash-latest" to always track the newest
+#
+# Older names like gemini-2.5-flash are gated off for newly created keys.
+# List what your key can actually use:
+#   curl -H "x-goog-api-key: $KEY" https://generativelanguage.googleapis.com/v1beta/models
 #
 # Swap to Groq:      MODEL_BASE_URL="https://api.groq.com/openai/v1"        MODEL_NAME="llama-3.3-70b-versatile"
 # Swap to OpenRouter: MODEL_BASE_URL="https://openrouter.ai/api/v1"          MODEL_NAME="..."

@@ -101,12 +101,34 @@ Config only &mdash; every provider below speaks the OpenAI Chat Completions shap
 
 | Provider | `MODEL_BASE_URL` | `MODEL_NAME` |
 | --- | --- | --- |
-| Gemini (default) | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash` |
+| Gemini (default) | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-3.6-flash` |
 | Groq | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` |
 | OpenRouter | `https://openrouter.ai/api/v1` | any |
 
 Defaults live in `wrangler.toml`; override them there or in the Pages dashboard.
-`src/model.js` retries in plain JSON mode if a provider rejects `json_schema`.
+
+### Surviving the free tier
+
+Individual Gemini models return `503 UNAVAILABLE` for long stretches, so `src/model.js` has
+three layers of resilience:
+
+1. **Retry** the same model up to 3 times with exponential backoff (transient spikes).
+2. **Fall through** `MODEL_FALLBACKS` in order when a model stays down &mdash; or returns `404`
+   because it was retired for newly created keys. A fallback that serves the request is logged.
+3. **Re-ask in plain JSON mode** if a provider rejects `json_schema`.
+
+Two gotchas worth knowing:
+
+- Older names like `gemini-2.5-flash` still appear in the model list but are **gated off for new
+  API keys** and return 404. `gemini-flash-latest` is not a safe default either &mdash; it tracks the
+  newest, busiest model.
+- To see what your key can actually use:
+
+```bash
+curl -H "x-goog-api-key: $KEY" https://generativelanguage.googleapis.com/v1beta/models
+```
+
+Reorder `MODEL_FALLBACKS` as capacity shifts.
 
 ## The tracker contract
 
