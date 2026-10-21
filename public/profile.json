@@ -1,0 +1,109 @@
+{
+  "name": "Nikhil Kudupudi",
+  "headline": "Data Engineer",
+  "yearsExperience": 2.5,
+  "contacts": {
+    "location": "Boston, MA",
+    "email": "nikhilkudupudi@gmail.com",
+    "phone": "+1 857-506-9392",
+    "linkedin": "https://linkedin.com/in/kudupudi-nikhil-7aa0651b8/",
+    "github": "https://github.com/Nikhil-Kudupudi",
+    "portfolio": "https://nikhil-kudupudi.github.io/Portfolio/"
+  },
+  "summary": "Data engineer with 2.5+ years building cloud-native ETL/ELT pipelines and stakeholder dashboards in insurance and financial services; strong in SQL, Python, PySpark, Snowflake and AWS. Experienced taking work from MVP to production with business teams.",
+  "skills": {
+    "Core": ["SQL", "Python", "PySpark/Spark", "Spark Streaming", "Polars", "PyArrow"],
+    "Platforms": ["Snowflake", "Databricks", "AWS (S3, Glue, Athena, Redshift, SageMaker, Lambda, EventBridge)", "GCP (Cloud Run)"],
+    "Pipelines & orchestration": ["Airflow", "Prefect", "dbt", "Kafka", "Delta Lake", "medallion (bronze/silver/gold) modeling", "SCD Type 1/2"],
+    "Data quality & dashboards": ["SAP DQM", "validation checks", "Tableau", "Datawrapper", "REST APIs"],
+    "AI & ML": ["RAG", "FAISS", "Sentence Transformers", "MLflow", "scikit-learn", "XGBoost", "NLP", "K-means clustering", "probabilistic matching"],
+    "DevOps": ["Docker", "GitHub Actions", "GitLab CI/CD"],
+    "Backend engineering": ["TypeScript", "Express.js", "Microservices", "Nginx", "React"]
+  },
+  "experience": [
+    {
+      "company": "Plymouth Rock Assurance",
+      "location": "Boston, MA",
+      "dates": "Jan 2026 – Aug 2026",
+      "defaultTitle": "Data Engineer",
+      "titleOptions": ["Data Engineer", "Data Solutions Engineer"],
+      "tech": ["AWS SageMaker Pipelines", "Polars", "PyArrow", "SAP DQM", "S3", "Lambda", "EventBridge", "Parquet", "K-means", "NLP", "Datawrapper"],
+      "bullets": [
+        "Reconciled and validated 2M new address records monthly against 20M+ master records across 6 states, using rule-based and probabilistic matching to raise match accuracy from 95% to 99.9%.",
+        "Replaced an external vendor's matching process, cutting turnaround from 2 weeks to 24 hours.",
+        "Built the matching pipeline on SageMaker Pipelines with Polars and PyArrow (12-layer waterfall filtering, K-means clustering), writing partitioned Parquet to S3.",
+        "Automated the monthly run with custom SageMaker Pipelines on ml.t3.medium, using Lambda for new-data checks and cutting compute cost versus a 128 GB instance.",
+        "Built a single-source-of-truth master address table with hash-based IDs, so updates never create duplicates; claims and analyst teams query it directly.",
+        "Traced mismatch root causes through pattern analysis and fixed them with SAP DQM standardization, cutting mismatch rates by 20%.",
+        "Delivered HTML, PowerPoint and Datawrapper dashboards that turned pipeline results into KPIs for business stakeholders.",
+        "Built a home-insurance address-matching and deduplication pipeline across 6 states on AWS SageMaker with SCD Type 1 overwrite."
+      ]
+    },
+    {
+      "company": "KFin Technologies Ltd (Webileapps)",
+      "location": "Hyderabad, India",
+      "dates": "Nov 2022 – Jul 2024",
+      "defaultTitle": "Software Engineer",
+      "titleOptions": ["Software Engineer", "Fintech Engineer"],
+      "tech": ["Python", "REST APIs", "TypeScript", "Express.js", "Microservices", "Cron", "Risk modelling", "GitLab CI/CD", "DocuSign", "Nginx", "React"],
+      "bullets": [
+        "Built and expanded the Investment Policy Automation platform serving 88+ clients, cutting application turnaround from weeks to 1 day; cron-based automation raised workflow automation by 25%.",
+        "Integrated API-based identity verification and third-party services into onboarding, cutting pipeline run time by 15%; automated status-based email pipelines, cutting manual tracking by 20%.",
+        "Created executive-level dashboards for performance metrics and sales KPIs, cutting routine status-check calls from sales teams, managers and executives by 70%.",
+        "Built a risk-profiling questionnaire and assessment model for fund recommendations, driving a 5x rise in customer interest.",
+        "Designed ETL workflows and automation pipelines for reporting and forecasting across multiple products.",
+        "Built backend microservices and REST APIs in TypeScript/Express.js behind an Nginx reverse proxy, serving the frontend team.",
+        "Automated legal document generation and DocuSign signing between users and authorised signatories, including PDF rendering.",
+        "Integrated government identity services, penny-drop bank validation and face-recognition verification into a single-click onboarding flow."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "school": "Northeastern University",
+      "location": "Boston, MA",
+      "degree": "M.S. Data Analytics Engineering",
+      "gpa": "3.9/4.0",
+      "dates": "Sep 2024 – Dec 2026"
+    },
+    {
+      "school": "GMR Institute of Technology",
+      "location": "India",
+      "degree": "B.Tech Computer Science and Engineering",
+      "gpa": "8.8/10",
+      "dates": "2018 – 2022"
+    }
+  ],
+  "projects": [
+    {
+      "name": "SEC EDGAR Financial Dashboard",
+      "tech": ["Databricks", "PySpark", "Polars", "Airflow/Prefect", "AWS EC2"],
+      "bullet": "Built a bronze-silver-gold medallion pipeline over the SEC EDGAR API that flattens filings into PySpark DataFrames and computes US-GAAP financial metrics, orchestrated with Airflow/Prefect and served from AWS EC2."
+    },
+    {
+      "name": "Real-Time Financial News Analytics Platform",
+      "tech": ["Kafka", "Spark", "Snowflake", "dbt", "Python"],
+      "bullet": "Ingested live financial news through Kafka and Spark Streaming with NER and sentiment analysis; designed bronze/silver/gold schemas in Snowflake with dbt models and Prefect-automated ELT, staging intermediate data in Delta Lake on S3."
+    },
+    {
+      "name": "Retrieval-Augmented Intelligence System",
+      "tech": ["Prefect", "DVC", "FAISS", "GCP", "Docker", "CI/CD"],
+      "bullet": "Automated scraping, embedding and retrieval pipelines for a RAG chatbot; deployed to GCP Cloud Run with GitHub Actions CI/CD."
+    },
+    {
+      "name": "Reddit Data Pipeline",
+      "tech": ["Python (PRAW)", "Airflow", "AWS S3", "Glue", "Redshift"],
+      "bullet": "Built an end-to-end ETL pipeline extracting thousands of Reddit posts daily via PRAW, orchestrated with Airflow (Celery executor); lands raw data in S3, catalogues it with Glue and loads BI-ready analytics tables into Redshift."
+    },
+    {
+      "name": "Time-Series Forecasting",
+      "tech": ["ARIMA", "Prophet", "LSTM", "Airflow", "AWS"],
+      "bullet": "Modular forecasting pipeline with automated feature engineering, multiple model variants and anomaly detection for market-trend analysis."
+    },
+    {
+      "name": "Bank Churn Analysis",
+      "tech": ["Pandas", "EDA", "Tableau", "Matplotlib"],
+      "bullet": "Analytics workflow identifying high-risk customers through EDA, feature analysis and interactive dashboards for retention strategies."
+    }
+  ]
+}

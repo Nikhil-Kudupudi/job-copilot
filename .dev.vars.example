@@ -1,0 +1,14 @@
+# Copy to .dev.vars (gitignored) and fill in. Used by `wrangler pages dev`.
+
+# Get a free key at https://aistudio.google.com/apikey
+MODEL_API_KEY = "your-gemini-api-key"
+
+# Your deployed Google Apps Script web app /exec URL (the job tracker backend).
+APPS_SCRIPT_URL = "https://script.google.com/macros/s/XXXX/exec"
+
+# Optional overrides (defaults live in wrangler.toml):
+# MODEL_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+# MODEL_NAME = "gemini-2.5-flash"
+#
+# Swap to Groq:      MODEL_BASE_URL="https://api.groq.com/openai/v1"        MODEL_NAME="llama-3.3-70b-versatile"
+# Swap to OpenRouter: MODEL_BASE_URL="https://openrouter.ai/api/v1"          MODEL_NAME="..."

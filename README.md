@@ -1,0 +1,159 @@
+# Job Copilot
+
+Paste a job description &rarr; get an honest fit score &rarr; get a tailored **one-page** resume
+(PDF + editable .docx) &rarr; click **Apply** and the application is archived and logged to the
+Google Sheet your job-tracker dashboard already reads.
+
+Your only manual steps: find the job, review the resume, submit it on the company's site.
+
+```
+Browser (Cloudflare Pages)                 Pages Functions (backend)
+  1 paste JD + job URL   ───── POST ─────▶  /api/analyze   Agent A: extract fields + score fit
+  2 read the verdict                        /api/tailor    Agent B: tailor resume content
+  3 generate + review    ◀──── JSON ─────   (PDF/.docx are rendered in the browser)
+  4 Apply                ───── POST ─────▶  /api/apply     archive to R2 → upsert sheet row
+                                            /resume/:id    stream the archived file back
+```
+
+## Why the resume is rendered in the browser
+
+Cloudflare's runtime is not full Node, and the document libraries are happiest in a browser.
+Rendering client-side removes that risk entirely, gives you an instant preview, and still
+produces real `Blob` bytes &mdash; so the exact file you reviewed is what gets archived to R2.
+
+Both outputs come from one tailored-content JSON:
+
+| File | Built by | Purpose |
+| --- | --- | --- |
+| `.pdf` | `public/resume-pdf.js` (jsPDF) | What you submit. Real selectable text, so ATS parsers can read it. One page, ~0.47in margins. |
+| `.docx` | `public/resume-docx.js` (docx) | For hand-tweaking wording in Word before submitting. |
+
+## One-page guarantee
+
+There is no layout engine to measure against, so fit is enforced two ways:
+
+1. **Prompt caps** &mdash; Agent B is told the exact budget (bullets per role, characters per bullet).
+2. **`public/budget.js`** &mdash; an authoritative clamp that truncates anything over budget and
+   **backfills company, location, dates, degree and GPA verbatim from `profile.json`**, so a
+   reworded date can never reach the page.
+
+The PDF renderer then measures its own layout and steps the type scale down, dropping optional
+projects before it ever spills onto a second page.
+
+## Setup
+
+### 1. Install
+
+```bash
+npm install
+```
+
+### 2. Model key
+
+Free Gemini key from <https://aistudio.google.com/apikey>, then:
+
+```bash
+cp .dev.vars.example .dev.vars
+```
+
+Put the key in `MODEL_API_KEY`. `APPS_SCRIPT_URL` is already filled in with your tracker endpoint.
+
+### 3. R2 bucket (for archiving resumes)
+
+```bash
+npx wrangler r2 bucket create job-copilot-resumes
+```
+
+Keep the bucket **private** &mdash; resumes are served through `/resume/:id`, never a public `r2.dev` URL.
+
+### 4. Run it
+
+```bash
+npm run dev
+```
+
+Open the URL wrangler prints (usually <http://localhost:8788>).
+
+## Deploy to Cloudflare Pages
+
+```bash
+git remote add origin git@github.com:Nikhil-Kudupudi/job-copilot.git
+git push -u origin main
+```
+
+Then in the Cloudflare dashboard: **Workers &amp; Pages &rarr; Create &rarr; Pages &rarr; Connect to Git**,
+pick the repo, production branch `main`, build output `public`. In the project's settings add:
+
+- **Variables and Secrets**: `MODEL_API_KEY`, `APPS_SCRIPT_URL` (as encrypted secrets)
+- **R2 bindings**: `RESUMES` &rarr; `job-copilot-resumes`
+
+Every push to `main` redeploys.
+
+> **Keep the repo private.** `profile.json` contains your email, phone and address.
+
+> **Recommended:** put [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/)
+> in front of the Pages project (free, email-gated to you). Otherwise anyone who finds the URL can
+> spend your model quota.
+
+## Swapping the model
+
+Config only &mdash; every provider below speaks the OpenAI Chat Completions shape, so no code changes:
+
+| Provider | `MODEL_BASE_URL` | `MODEL_NAME` |
+| --- | --- | --- |
+| Gemini (default) | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash` |
+| Groq | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` |
+| OpenRouter | `https://openrouter.ai/api/v1` | any |
+
+Defaults live in `wrangler.toml`; override them there or in the Pages dashboard.
+`src/model.js` retries in plain JSON mode if a provider rejects `json_schema`.
+
+## The tracker contract
+
+`/api/apply` POSTs to your **existing** Apps Script web app &mdash; no script changes needed. It uses
+the `upsert` action and matches the `Applications` sheet headers exactly:
+
+| Column | Filled with |
+| --- | --- |
+| `id` | a UUID, also the R2 object key &mdash; re-applying **updates** the row instead of duplicating it |
+| `company` `title` `location` `jobType` `experience` | extracted by Agent A |
+| `platform` | derived from the job URL host (Greenhouse, Lever, Workday, LinkedIn, &hellip;) |
+| `url` | the job posting URL you pasted |
+| `resume` | `https://<your-app>/resume/<id>` &mdash; the archived PDF |
+| `status` | `Applied` |
+| `appliedDate` `statusUpdatedAt` | ISO timestamp |
+| `notes` | `Fit <score>/100 - <rationale>` |
+
+The fit score rides in `notes` so the sheet schema stays untouched. To give it its own column,
+add `'fitScore'` to the `HEADERS` array in the Apps Script and send it in `row`.
+
+Because the call is server-side, the `/exec` URL never reaches the browser and there is no CORS
+preflight. Apps Script answers a POST with a 302 to `script.googleusercontent.com`; `fetch`
+follows it, so the JSON body arrives normally.
+
+## Layout
+
+```
+public/            static frontend + the master profile (served AND bundled into functions)
+  profile.json       single source of truth for all resume content
+  app.js             orchestrates analyze → tailor → apply
+  budget.js          authoritative one-page clamp + verbatim backfill
+  resume-pdf.js      one-page PDF renderer (measure, then draw)
+  resume-docx.js     editable .docx renderer
+functions/
+  api/analyze.js     Agent A
+  api/tailor.js      Agent B
+  api/apply.js       R2 archive + sheet upsert
+  resume/[id].js     streams an archived resume from R2
+src/
+  model.js           OpenAI-compatible provider adapter
+  schema.js          structured-output schemas for both agents
+  http.js            JSON response helpers
+```
+
+## Editing your profile
+
+`public/profile.json` is the only place resume content lives. Add bullets freely &mdash; the tailoring
+agent **selects** from them per job, so a richer pool produces better-targeted resumes. It may
+reword, re-order and drop, but it is instructed never to invent, and `budget.js` re-pins the
+factual fields regardless.
