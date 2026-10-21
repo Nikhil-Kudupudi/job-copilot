@@ -127,10 +127,20 @@ export function scoreJob(jdText, profile, hints = {}) {
       missing: missing.slice().sort(),
       alsoNamed: [...owned].filter((t) => !demanded.includes(t) && hasTerm(jd, t)).sort(),
       requiredYears,
+      candidateYears,
       seniority: level.label,
       seniorityFit: round2(seniorityFit),
       domainFit: round2(domainFit),
-      blockers
+      blockers,
+      // Points earned per component, so the UI can show the arithmetic rather
+      // than restating the weights and drifting out of sync with them.
+      weights: { ...WEIGHTS },
+      contributions: {
+        skills: round1(WEIGHTS.skills * coverage),
+        seniority: round1(WEIGHTS.seniority * seniorityFit),
+        domain: round1(WEIGHTS.domain * domainFit)
+      },
+      blockerFactor: blockers.length ? BLOCKER_FACTOR : 1
     }
   };
 }
@@ -173,6 +183,9 @@ function normalize(text) {
   return ` ${String(text ?? "")
     .toLowerCase()
     .replace(/[^a-z0-9+#./ -]+/g, " ")
+    // Keep the dot inside names like node.js, but drop sentence-ending dots --
+    // otherwise "CI/CD with GitHub Actions." never matches "github actions".
+    .replace(/\.(?![a-z0-9])/g, " ")
     .replace(/\s+/g, " ")
     .trim()} `;
 }
@@ -263,5 +276,6 @@ function seniorityLevel(text) {
 }
 
 const clamp = (n) => Math.max(0, Math.min(100, n));
+const round1 = (n) => Math.round(n * 10) / 10;
 const round2 = (n) => Math.round(n * 100) / 100;
 const numberOr = (v, fallback) => (Number.isFinite(Number(v)) ? Number(v) : fallback);

@@ -65,6 +65,19 @@ half-match; it scores low and the result is flagged `lowSignal`, because an unre
 not the same as an even one. The rationale is generated from these same numbers, so it can never
 contradict the score. Tune the weights, vocabulary and thresholds at the top of `src/score.js`.
 
+The verdict card shows the whole calculation &mdash; points earned per component, then three chip
+groups:
+
+- **You match** &mdash; recognised technologies your profile claims.
+- **Gaps** &mdash; recognised technologies it does not.
+- **Named in the posting but not scored** &mdash; technologies the model saw that the vocabulary does
+  not know. These are the scorer's blind spots: if something important keeps showing up here, add it
+  to `VOCABULARY` in `src/score.js`. (This group is what caught `github actions` failing to match
+  because of a sentence-ending period.)
+
+The card reads its weights and per-component points from the scorer rather than restating them, so
+retuning `src/score.js` updates the UI automatically.
+
 The model still does what it is reliably good at: extracting company, title, location, type,
 stated experience and salary for display and tracking.
 
