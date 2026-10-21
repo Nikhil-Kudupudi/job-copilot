@@ -17,10 +17,18 @@ Truthfulness is absolute:
 One page is a hard constraint. Stay inside this budget:
 - summary: 2 sentences, under 320 characters, naming the target role's core stack.
 - skills: at most 5 categories, at most 10 items each.
-- experience: every role in the profile, newest first. Newest role at most 4 bullets, each other role at most 3.
-- each bullet: one line, under 180 characters, starts with a strong past-tense verb, keeps the real numbers.
+- experience: every role in the profile, newest first. Newest role at most 5 bullets, each other role at most 4.
+- each bullet: one line, under 180 characters.
 - projects: the 2-3 most relevant, one sentence each.
 - education: keep the master's entries, newest first.
+
+Recruiters spend about 7.4 seconds on a first pass and scan in an F-pattern, so write for a glance, not a read:
+
+- ANCHORING. Whatever comes first in a bullet frames everything after it. Open with a strong past-tense verb and put the measured outcome in the FIRST clause, before the method, tool or context. Write "Raised address-match accuracy from 95% to 99.9% across 20M+ records using probabilistic matching", not "Used probabilistic matching to raise accuracy". Never bury a number behind a clause of setup.
+- PRIMACY within each role. Order bullets strongest-metric-first: the bullet with the biggest, most job-relevant number goes first, the weakest goes last.
+- PRIMACY of the document. The summary is the anchor for the whole resume, so it must carry the single most impressive number that is relevant to THIS job.
+- FRAMING. State the value delivered, not the problem endured: "cut turnaround from 2 weeks to 24 hours" beats "fixed a slow vendor process".
+- Keep every number exactly as the master profile states it. Front-loading a metric must never change it.
 
 Mirror the job's own vocabulary wherever the profile genuinely supports it, so keyword screens pass.`;
 

@@ -1,11 +1,14 @@
 /**
- * Editable .docx renderer -- same content model as the PDF, for when you want to
- * hand-tweak wording in Word before submitting.
+ * Editable .docx renderer -- same content model and same emphasis rules as the
+ * PDF, for when you want to hand-tweak wording in Word before submitting.
  *
  * Runs in the browser (the docx library is fully supported there) and returns a
  * Blob, so the same bytes can be downloaded and archived to R2.
  *
- * Sizes are half-points: size 19 == 9.5pt. Margins are 0.5in for a minimal border.
+ * Sizes are half-points: size 21 == 10.5pt. Word reflows text itself, so there
+ * is no measure-and-fit pass here as there is in the PDF -- the authoritative
+ * one-page guarantee is the PDF, and this stays close to it by using the same
+ * content budget and a comparable type size.
  */
 
 import {
@@ -19,7 +22,10 @@ import {
   convertInchesToTwip
 } from "https://esm.sh/docx@8.5.0";
 
+import { emphasize } from "./emphasis.js";
+
 const FONT = "Times New Roman";
+const BODY = 21; // 10.5pt
 const RIGHT_TAB = convertInchesToTwip(7.5); // 8.5in page - 0.5in margins each side
 
 export async function buildResumeDocx(profile, model, options = {}) {
@@ -31,7 +37,7 @@ export async function buildResumeDocx(profile, model, options = {}) {
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { after: 20 },
-      children: [run(profile.name.toUpperCase(), { bold: true, size: 34 })]
+      children: [run(profile.name.toUpperCase(), { bold: true, size: 36 })]
     })
   );
 
@@ -40,7 +46,7 @@ export async function buildResumeDocx(profile, model, options = {}) {
       new Paragraph({
         alignment: AlignmentType.CENTER,
         spacing: { after: 20 },
-        children: [run(headline, { bold: true, size: 19 })]
+        children: [run(headline, { bold: true, size: 21 })]
       })
     );
   }
@@ -59,13 +65,11 @@ export async function buildResumeDocx(profile, model, options = {}) {
   if (model.skills?.length) {
     children.push(heading("Skills"));
     for (const group of model.skills) {
+      // Plain text here on purpose: digits inside skill names are not metrics.
       children.push(
         new Paragraph({
-          spacing: { after: 20, line: 240 },
-          children: [
-            run(`${group.category}: `, { bold: true }),
-            run(group.items.join(", "))
-          ]
+          spacing: { after: 30, line: 250 },
+          children: [run(`${group.category}: `, { bold: true }), run(group.items.join(", "))]
         })
       );
     }
@@ -90,8 +94,8 @@ export async function buildResumeDocx(profile, model, options = {}) {
         : project.name;
       children.push(
         new Paragraph({
-          spacing: { before: 60, after: 10 },
-          children: [run(title, { bold: true, size: 20 })]
+          spacing: { before: 70, after: 10 },
+          children: [run(title, { bold: true, size: 22 })]
         })
       );
       if (project.bullet) children.push(body(project.bullet));
@@ -108,7 +112,7 @@ export async function buildResumeDocx(profile, model, options = {}) {
   }
 
   const doc = new Document({
-    styles: { default: { document: { run: { font: FONT, size: 19 } } } },
+    styles: { default: { document: { run: { font: FONT, size: BODY } } } },
     sections: [
       {
         properties: {
@@ -123,29 +127,34 @@ export async function buildResumeDocx(profile, model, options = {}) {
 }
 
 function run(text, opts = {}) {
-  return new TextRun({ text, font: FONT, size: opts.size ?? 19, bold: !!opts.bold });
+  return new TextRun({ text, font: FONT, size: opts.size ?? BODY, bold: !!opts.bold });
+}
+
+/** Prose with its metrics bolded, so numbers survive a 7-second scan. */
+function emphasized(text, opts = {}) {
+  return emphasize(text).map((piece) => run(piece.text, { ...opts, bold: piece.bold }));
 }
 
 function centered(text) {
   return new Paragraph({
     alignment: AlignmentType.CENTER,
     spacing: { after: 20 },
-    children: [run(text, { size: 17 })]
+    children: [run(text, { size: 18 })]
   });
 }
 
 function heading(text) {
   return new Paragraph({
-    spacing: { before: 150, after: 60 },
+    spacing: { before: 170, after: 70 },
     border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: "000000", space: 1 } },
-    children: [run(text.toUpperCase(), { bold: true, size: 21 })]
+    children: [run(text.toUpperCase(), { bold: true, size: 23 })]
   });
 }
 
 function body(text) {
   return new Paragraph({
-    spacing: { after: 20, line: 240 },
-    children: [run(text)]
+    spacing: { after: 30, line: 250 },
+    children: emphasized(text)
   });
 }
 
@@ -153,10 +162,10 @@ function body(text) {
 function entryRow(leftText, rightText) {
   return new Paragraph({
     tabStops: [{ type: TabStopType.RIGHT, position: RIGHT_TAB }],
-    spacing: { before: 80, after: 20 },
+    spacing: { before: 90, after: 20 },
     children: [
-      run(leftText, { bold: true, size: 20 }),
-      run(`\t${rightText || ""}`, { bold: true, size: 20 })
+      run(leftText, { bold: true, size: 22 }),
+      run(`\t${rightText || ""}`, { bold: true, size: 22 })
     ]
   });
 }
@@ -167,9 +176,9 @@ function entryRow(leftText, rightText) {
  */
 function bulletItem(text) {
   return new Paragraph({
-    spacing: { after: 20, line: 240 },
+    spacing: { after: 30, line: 250 },
     indent: { left: convertInchesToTwip(0.2), hanging: convertInchesToTwip(0.2) },
-    children: [run(`•  ${text}`)]
+    children: [run("•  "), ...emphasized(text)]
   });
 }
 

@@ -12,8 +12,8 @@ const CAPS = {
   skillGroups: 5,
   skillItems: 10,
   roles: 3,
-  bulletsNewest: 4,
-  bulletsOther: 3,
+  bulletsNewest: 5,
+  bulletsOther: 4,
   bulletChars: 190,
   projects: 3,
   projectChars: 200,
@@ -118,10 +118,26 @@ function norm(value) {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
+/**
+ * Shorten to `max`, preferring a clean clause boundary.
+ *
+ * A trailing ellipsis on a resume reads as a mistake rather than as brevity, so
+ * cut at the last sentence end, then the last clause comma, and only fall back
+ * to a hard word-boundary cut when neither leaves enough of the text intact.
+ */
 function trim(text, max) {
   const s = String(text || "").trim();
   if (s.length <= max) return s;
-  const cut = s.slice(0, max - 1);
+
+  const head = s.slice(0, max);
+
+  const sentence = Math.max(head.lastIndexOf("."), head.lastIndexOf(";"));
+  if (sentence > max * 0.5) return `${s.slice(0, sentence).trimEnd()}.`;
+
+  const clause = head.lastIndexOf(",");
+  if (clause > max * 0.65) return `${s.slice(0, clause).trimEnd()}.`;
+
+  const cut = head.slice(0, max - 1);
   const lastSpace = cut.lastIndexOf(" ");
-  return (lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd() + "…";
+  return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
 }

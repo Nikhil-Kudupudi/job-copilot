@@ -4,69 +4,120 @@
  * Runs in the browser, where jsPDF is fully supported, and returns a Blob so the
  * same bytes can be downloaded and archived to R2.
  *
- * Fitting one page without a layout engine: measure first, then draw. The layout
- * is run with paint=false to get its height, shrinking the type scale and then
- * dropping optional content until it fits above the bottom margin.
+ * Sizing strategy -- "grow to fill", not "shrink to fit".
+ * An earlier version only ever stepped the type down from a fixed size, so a
+ * short resume rendered small with a blank lower third. Instead this searches
+ * for the LARGEST body size that still fits one page, keeps a hard readability
+ * floor, and then redistributes whatever vertical space is left over into the
+ * gaps between sections -- so slack becomes breathing room between blocks
+ * rather than dead space at the bottom of the page.
  */
 
 import { jsPDF } from "https://esm.sh/jspdf@2.5.2";
+import { emphasize } from "./emphasis.js";
 
 const PAGE = { w: 612, h: 792 }; // Letter, points
-const MARGIN = { x: 34, top: 38, bottom: 30 }; // ~0.47in -- deliberately minimal
-const SCALES = [1, 0.97, 0.94, 0.91, 0.88, 0.85, 0.82];
+const MARGIN = { x: 38, top: 40, bottom: 34 };
+
+// Body type is the master dimension; everything else derives from it.
+const BODY_MAX = 11.5;
+const BODY_COMFORT = 10.25; // below this we would rather drop content than shrink
+const BODY_MIN = 9.5; // hard floor -- never render smaller than this
+const BODY_STEP = 0.25;
 
 export function buildResumePdf(profile, model, options = {}) {
   const headline = options.headline || profile.headline || "";
   const limit = PAGE.h - MARGIN.bottom;
   const doc = new jsPDF({ unit: "pt", format: "letter", compress: true });
 
+  const fits = (content, body, bonus = 0) =>
+    layout(doc, profile, content, headline, config(body, bonus), false) <= limit;
+
+  const options_ = variants(model);
   let chosen = null;
-  search: for (const content of variants(model)) {
-    for (const scale of SCALES) {
-      const cfg = config(scale);
-      if (layout(doc, profile, content, headline, cfg, false) <= limit) {
-        chosen = { content, cfg };
-        break search;
+
+  // Prefer full content at a comfortable size; only then trade content away;
+  // only then drop below comfort, never below the floor.
+  for (const floor of [BODY_COMFORT, BODY_MIN]) {
+    for (const content of options_) {
+      for (let body = BODY_MAX; body >= floor - 1e-9; body -= BODY_STEP) {
+        if (fits(content, body)) {
+          chosen = { content, body };
+          break;
+        }
       }
+      if (chosen) break;
     }
-  }
-  if (!chosen) {
-    const all = variants(model);
-    chosen = { content: all[all.length - 1], cfg: config(SCALES[SCALES.length - 1]) };
+    if (chosen) break;
   }
 
-  layout(doc, profile, chosen.content, headline, chosen.cfg, true);
+  if (!chosen) {
+    chosen = { content: options_[options_.length - 1], body: BODY_MIN };
+  }
+
+  // Turn leftover height into inter-section breathing room.
+  const used = layout(doc, profile, chosen.content, headline, config(chosen.body), false);
+  const sections = countSections(chosen.content);
+  const slack = Math.max(0, limit - used);
+  const bonus = sections ? Math.min(slack / sections, chosen.body * 1.1) : 0;
+
+  const cfg = config(chosen.body, bonus);
+  layout(doc, profile, chosen.content, headline, cfg, true);
   doc.setProperties({ title: `${profile.name} - Resume`, author: profile.name });
 
-  // pages should always be 1; surfaced so the UI can warn if the budget ever slips.
-  return { blob: doc.output("blob"), pages: doc.getNumberOfPages() };
+  return {
+    blob: doc.output("blob"),
+    pages: doc.getNumberOfPages(),
+    bodySize: Number(chosen.body.toFixed(2)),
+    fill: Number((layout(doc, profile, chosen.content, headline, cfg, false) / limit).toFixed(3))
+  };
 }
 
-/** Progressive content reductions, tried in order before shrinking type further. */
+function countSections(content) {
+  return [
+    content.summary,
+    content.skills?.length,
+    content.experience?.length,
+    content.projects?.length,
+    content.education?.length
+  ].filter(Boolean).length;
+}
+
+/** Content reductions, richest first -- only reached if type would go too small. */
 function variants(model) {
   const list = [model];
   const projects = model.projects || [];
+
   if (projects.length > 2) list.push({ ...model, projects: projects.slice(0, 2) });
   if (projects.length > 1) list.push({ ...model, projects: projects.slice(0, 1) });
-  list.push({ ...model, projects: [] });
-  if ((model.education || []).length > 1) {
-    list.push({ ...model, projects: [], education: model.education.slice(0, 1) });
-  }
+
+  // Trim the weakest (last) bullet of each role before giving up projects entirely.
+  const trimmed = {
+    ...model,
+    projects: projects.slice(0, 1),
+    experience: (model.experience || []).map((role) => ({
+      ...role,
+      bullets: (role.bullets || []).slice(0, Math.max(2, (role.bullets || []).length - 1))
+    }))
+  };
+  list.push(trimmed);
+  list.push({ ...trimmed, projects: [] });
+
   return list;
 }
 
-function config(s) {
+function config(body, gapBonus = 0) {
   return {
-    name: 18 * s,
-    headline: 9.8 * s,
-    contact: 8.6 * s,
-    section: 10 * s,
-    entry: 9.6 * s,
-    body: 9.4 * s,
-    lead: 11.5 * s,
-    gapSection: 9 * s,
-    gapEntry: 4.5 * s,
-    indent: 11 * s
+    body,
+    name: body * 1.72,
+    headline: body * 0.98,
+    contact: body * 0.86,
+    section: body * 1.02,
+    entry: body * 1.0,
+    lead: body * 1.24,
+    gapSection: body * 0.9 + gapBonus,
+    gapEntry: body * 0.5,
+    indent: body * 1.05
   };
 }
 
@@ -77,6 +128,7 @@ function layout(doc, profile, content, headline, cfg, paint) {
   const center = PAGE.w / 2;
   let y = MARGIN.top;
 
+  // Primacy: the name and the target-role headline are the anchor.
   font(doc, cfg.name, "bold");
   if (paint) doc.text(profile.name.toUpperCase(), center, y, { align: "center" });
   y += cfg.name * 0.95;
@@ -85,7 +137,7 @@ function layout(doc, profile, content, headline, cfg, paint) {
     font(doc, cfg.headline, "bold");
     const lines = doc.splitTextToSize(headline, width);
     if (paint) doc.text(lines, center, y, { align: "center" });
-    y += lines.length * cfg.headline * 1.25;
+    y += lines.length * cfg.headline * 1.3;
   }
 
   const c = profile.contacts || {};
@@ -103,7 +155,7 @@ function layout(doc, profile, content, headline, cfg, paint) {
 
   if (content.summary) {
     y = section(doc, "Summary", y, left, right, cfg, paint);
-    y = paragraph(doc, content.summary, left, y, width, cfg, paint);
+    y = rich(doc, emphasize(content.summary), left, y, width, cfg, paint);
   }
 
   if (content.skills?.length) {
@@ -122,7 +174,7 @@ function layout(doc, profile, content, headline, cfg, paint) {
         .join(" | ");
       y = entryRow(doc, title, role.dates, left, right, y, cfg, paint);
       for (const text of role.bullets || []) {
-        y = bullet(doc, text, left, y, width, cfg, paint);
+        y = rich(doc, emphasize(text), left + cfg.indent, y, width - cfg.indent, cfg, paint, left);
       }
     });
   }
@@ -130,20 +182,21 @@ function layout(doc, profile, content, headline, cfg, paint) {
   if (content.projects?.length) {
     y = section(doc, "Projects", y, left, right, cfg, paint);
     content.projects.forEach((p, i) => {
-      if (i) y += cfg.gapEntry * 0.6;
+      if (i) y += cfg.gapEntry * 0.7;
       const title = p.tech?.length ? `${p.name} | ${p.tech.join(", ")}` : p.name;
       font(doc, cfg.entry, "bold");
       const titleLines = doc.splitTextToSize(title, width);
       if (paint) doc.text(titleLines, left, y);
       y += titleLines.length * cfg.lead;
-      if (p.bullet) y = paragraph(doc, p.bullet, left, y, width, cfg, paint);
+      if (p.bullet) y = rich(doc, emphasize(p.bullet), left, y, width, cfg, paint);
     });
   }
 
+  // Recency: education lands last, where it leaves a lasting impression.
   if (content.education?.length) {
     y = section(doc, "Education", y, left, right, cfg, paint);
     content.education.forEach((e, i) => {
-      if (i) y += cfg.gapEntry * 0.6;
+      if (i) y += cfg.gapEntry * 0.7;
       y = entryRow(
         doc,
         [e.school, e.location].filter(Boolean).join(", "),
@@ -155,7 +208,7 @@ function layout(doc, profile, content, headline, cfg, paint) {
         paint
       );
       const detail = [e.degree, e.gpa ? `GPA ${e.gpa}` : ""].filter(Boolean).join(" | ");
-      if (detail) y = paragraph(doc, detail, left, y, width, cfg, paint);
+      if (detail) y = rich(doc, emphasize(detail), left, y, width, cfg, paint);
     });
   }
 
@@ -176,13 +229,66 @@ function section(doc, title, y, left, right, cfg, paint) {
     doc.setLineWidth(0.7);
     doc.line(left, rule, right, rule);
   }
-  return rule + cfg.lead * 0.9;
+  return rule + cfg.lead * 0.95;
 }
 
-function paragraph(doc, text, left, y, width, cfg, paint) {
-  font(doc, cfg.body, "normal");
-  const lines = doc.splitTextToSize(text, width);
-  if (paint) doc.text(lines, left, y);
+/**
+ * Draw mixed bold/normal runs with word-level wrapping. jsPDF has no rich-text
+ * primitive, so words are measured individually in their own weight and placed
+ * by hand. `bulletX`, when given, draws a bullet glyph on the first line.
+ */
+function rich(doc, runs, x, y, width, cfg, paint, bulletX) {
+  const words = [];
+  for (const run of runs) {
+    for (const piece of run.text.split(/(\s+)/)) {
+      if (piece === "") continue;
+      words.push({ text: piece, bold: run.bold, space: /^\s+$/.test(piece) });
+    }
+  }
+
+  const lines = [[]];
+  let used = 0;
+
+  for (const word of words) {
+    font(doc, cfg.body, word.bold ? "bold" : "normal");
+    const w = doc.getTextWidth(word.text);
+    const current = lines[lines.length - 1];
+
+    if (word.space) {
+      if (used > 0) {
+        current.push(word);
+        used += w;
+      }
+      continue;
+    }
+
+    if (used + w > width && used > 0) {
+      while (current.length && current[current.length - 1].space) current.pop();
+      lines.push([word]);
+      used = w;
+    } else {
+      current.push(word);
+      used += w;
+    }
+  }
+
+  if (paint) {
+    if (bulletX !== undefined) {
+      font(doc, cfg.body, "normal");
+      doc.text("•", bulletX + 2, y);
+    }
+    let lineY = y;
+    for (const line of lines) {
+      let cursor = x;
+      for (const word of line) {
+        font(doc, cfg.body, word.bold ? "bold" : "normal");
+        doc.text(word.text, cursor, lineY);
+        cursor += doc.getTextWidth(word.text);
+      }
+      lineY += cfg.lead;
+    }
+  }
+
   return y + lines.length * cfg.lead;
 }
 
@@ -200,9 +306,9 @@ function labelled(doc, label, rest, left, y, width, cfg, paint) {
   if (first.length === 1) return y + cfg.lead;
 
   const remainder = rest.slice(first[0].length).trim();
-  const rest_lines = doc.splitTextToSize(remainder, width);
-  if (paint) doc.text(rest_lines, left, y + cfg.lead);
-  return y + (1 + rest_lines.length) * cfg.lead;
+  const wrapped = doc.splitTextToSize(remainder, width);
+  if (paint) doc.text(wrapped, left, y + cfg.lead);
+  return y + (1 + wrapped.length) * cfg.lead;
 }
 
 function entryRow(doc, leftText, rightText, left, right, y, cfg, paint) {
@@ -212,16 +318,6 @@ function entryRow(doc, leftText, rightText, left, right, y, cfg, paint) {
   if (paint) {
     doc.text(lines, left, y);
     if (rightText) doc.text(rightText, right, y, { align: "right" });
-  }
-  return y + lines.length * cfg.lead;
-}
-
-function bullet(doc, text, left, y, width, cfg, paint) {
-  font(doc, cfg.body, "normal");
-  const lines = doc.splitTextToSize(text, width - cfg.indent);
-  if (paint) {
-    doc.text("•", left + 2, y);
-    doc.text(lines, left + cfg.indent, y);
   }
   return y + lines.length * cfg.lead;
 }
