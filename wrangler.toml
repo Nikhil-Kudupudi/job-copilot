@@ -1,0 +1,15 @@
+name = "job-copilot"
+compatibility_date = "2025-07-18"
+pages_build_output_dir = "public"
+
+# Generated resumes (.pdf and .docx) are archived here, one object per application id.
+[[r2_buckets]]
+binding = "RESUMES"
+bucket_name = "job-copilot-resumes"
+
+# Non-secret defaults. Override MODEL_BASE_URL / MODEL_NAME to swap providers.
+# Secrets (MODEL_API_KEY, APPS_SCRIPT_URL) live in .dev.vars locally and in
+# Pages project secrets in production -- never here.
+[vars]
+MODEL_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+MODEL_NAME = "gemini-2.5-flash"

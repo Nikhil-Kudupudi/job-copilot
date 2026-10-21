@@ -1,0 +1,342 @@
+/**
+ * Orchestrates the three steps: analyze -> tailor -> apply.
+ *
+ * The model calls happen server-side (so keys stay secret); the resume files are
+ * built here in the browser and handed back to /api/apply for archiving.
+ */
+
+import { clampTailored } from "./budget.js";
+import { buildResumePdf } from "./resume-pdf.js";
+import { buildResumeDocx } from "./resume-docx.js";
+
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  profile: null,
+  analysis: null,
+  model: null, // clamped, render-ready resume content
+  headline: "",
+  resumeId: null,
+  pdfBlob: null,
+  docxBlob: null
+};
+
+init();
+
+async function init() {
+  try {
+    const res = await fetch("./profile.json");
+    if (!res.ok) throw new Error(String(res.status));
+    state.profile = await res.json();
+  } catch {
+    hint("input-hint", "Could not load profile.json - resume generation will not work.", "error");
+  }
+
+  $("analyze").addEventListener("click", onAnalyze);
+  $("generate").addEventListener("click", onGenerate);
+  $("download-pdf").addEventListener("click", () => saveFile("pdf"));
+  $("download-docx").addEventListener("click", () =>
+    withBusy($("download-docx"), "Building…", () => saveFile("docx"), "resume-hint")
+  );
+  $("apply").addEventListener("click", onApply);
+}
+
+/* ---------------------------------------------------------------- step 1 */
+
+function onAnalyze() {
+  const jd = $("jd").value.trim();
+  const jobUrl = $("job-url").value.trim();
+
+  if (jd.length < 40) {
+    hint("input-hint", "Paste the full job description first.", "error");
+    return;
+  }
+
+  return withBusy($("analyze"), "Analyzing…", async () => {
+    const analysis = await api("/api/analyze", { jd, jobUrl });
+
+    state.analysis = analysis;
+    state.model = null;
+    state.pdfBlob = null;
+    state.docxBlob = null;
+    state.resumeId = null;
+
+    renderAnalysis(analysis);
+    show("step-analysis");
+    $("step-resume").classList.add("is-hidden");
+    hint("resume-hint", "", "");
+  }, "input-hint");
+}
+
+/* ---------------------------------------------------------------- step 2 */
+
+function onGenerate() {
+  const jd = $("jd").value.trim();
+  if (!state.profile) {
+    hint("analysis-hint", "profile.json is missing - cannot build a resume.", "error");
+    return;
+  }
+
+  return withBusy($("generate"), "Writing resume…", async () => {
+    const tailored = await api("/api/tailor", { jd, analysis: state.analysis });
+
+    state.model = clampTailored(tailored, state.profile);
+    state.headline = buildHeadline();
+    state.resumeId = crypto.randomUUID();
+    state.docxBlob = null;
+
+    const pdf = buildResumePdf(state.profile, state.model, { headline: state.headline });
+    state.pdfBlob = pdf.blob;
+
+    renderPreview(state.model);
+    show("step-resume");
+    $("apply").disabled = false;
+
+    if (pdf.pages > 1) {
+      hint("resume-hint", `Spilled to ${pdf.pages} pages - trim bullets in profile.json.`, "error");
+    } else {
+      hint("resume-hint", "One page, selectable text. Review before applying.", "ok");
+    }
+  }, "analysis-hint");
+}
+
+function buildHeadline() {
+  const role = state.analysis?.title || state.profile?.headline || "";
+  const top = (state.model?.skills?.[0]?.items || []).slice(0, 6).join(" · ");
+  return [role, top].filter(Boolean).join("  |  ");
+}
+
+/* ---------------------------------------------------------------- step 3 */
+
+async function saveFile(format) {
+  const blob = format === "pdf" ? state.pdfBlob : await ensureDocx();
+  if (!blob) {
+    hint("resume-hint", "Generate the resume first.", "error");
+    return;
+  }
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName(format);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function onApply() {
+  if (!state.analysis || !state.resumeId || !state.pdfBlob) {
+    hint("resume-hint", "Generate the resume first.", "error");
+    return;
+  }
+
+  return withBusy($("apply"), "Logging…", async () => {
+    const docx = await ensureDocx();
+
+    const result = await api("/api/apply", {
+      resumeId: state.resumeId,
+      jobUrl: $("job-url").value.trim(),
+      analysis: state.analysis,
+      pdfBase64: await toBase64(state.pdfBlob),
+      docxBase64: docx ? await toBase64(docx) : undefined
+    });
+
+    const verb = result.updated ? "updated" : "added";
+    toast(`Row ${verb} in your tracker.`, "ok");
+    hint("resume-hint", `Logged: ${state.analysis.company} — ${state.analysis.title}`, "ok");
+    $("apply").disabled = true;
+  }, "resume-hint");
+}
+
+async function ensureDocx() {
+  if (!state.docxBlob && state.model) {
+    state.docxBlob = (
+      await buildResumeDocx(state.profile, state.model, { headline: state.headline })
+    ).blob;
+  }
+  return state.docxBlob;
+}
+
+function fileName(format) {
+  const company = (state.analysis?.company || "Resume")
+    .replace(/[^A-Za-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return `Nikhil_Kudupudi_${company || "Resume"}.${format}`;
+}
+
+/* --------------------------------------------------------------- render */
+
+function renderAnalysis(a) {
+  const score = Math.max(0, Math.min(100, Number(a.fitScore) || 0));
+  const tone = score >= 70 ? "good" : score >= 50 ? "mid" : "bad";
+
+  const fields = [
+    ["Company", a.company],
+    ["Title", a.title],
+    ["Location", a.location],
+    ["Type", a.jobType],
+    ["Experience", a.experience],
+    ["Seniority", a.seniority],
+    ["Salary", a.salary || "Not stated"]
+  ];
+
+  $("analysis").innerHTML = `
+    <div class="verdict-row">
+      <div class="score ${tone}">${score}<small>/100</small></div>
+      <div>
+        <div class="verdict">${esc(String(a.recommendation || "").toUpperCase())}</div>
+        <p class="rationale">${esc(a.rationale)}</p>
+      </div>
+    </div>
+    <dl class="fields">
+      ${fields.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v || "Unknown")}</dd></div>`).join("")}
+    </dl>
+    <div class="chips">${(a.skills || []).map((s) => `<span class="chip">${esc(s)}</span>`).join("")}</div>
+  `;
+}
+
+function renderPreview(m) {
+  const p = state.profile;
+  const c = p.contacts || {};
+  const out = [];
+
+  out.push(`<div class="r-name">${esc(p.name.toUpperCase())}</div>`);
+  if (state.headline) out.push(`<div class="r-headline">${esc(state.headline)}</div>`);
+
+  const row1 = [c.location, c.email, c.phone].filter(Boolean).join("  |  ");
+  if (row1) out.push(`<div class="r-contact">${esc(row1)}</div>`);
+
+  const row2 = [c.linkedin, c.github, c.portfolio].filter(Boolean).map(bare).join("  |  ");
+  if (row2) out.push(`<div class="r-contact">${esc(row2)}</div>`);
+
+  if (m.summary) {
+    out.push(section("Summary"), `<p>${esc(m.summary)}</p>`);
+  }
+
+  if (m.skills?.length) {
+    out.push(section("Skills"));
+    for (const g of m.skills) {
+      out.push(`<div class="r-skill"><b>${esc(g.category)}:</b> ${esc(g.items.join(", "))}</div>`);
+    }
+  }
+
+  if (m.experience?.length) {
+    out.push(section("Experience"));
+    for (const r of m.experience) {
+      const title = [r.title, [r.company, r.location].filter(Boolean).join(", ")]
+        .filter(Boolean)
+        .join(" | ");
+      out.push(
+        `<div class="r-entry"><span>${esc(title)}</span><span class="r-dates">${esc(r.dates)}</span></div>`
+      );
+      if (r.bullets?.length) {
+        out.push(`<ul>${r.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`);
+      }
+    }
+  }
+
+  if (m.projects?.length) {
+    out.push(section("Projects"));
+    for (const pr of m.projects) {
+      const title = pr.tech?.length ? `${pr.name} | ${pr.tech.join(", ")}` : pr.name;
+      out.push(`<div class="r-proj-title">${esc(title)}</div>`);
+      if (pr.bullet) out.push(`<p>${esc(pr.bullet)}</p>`);
+    }
+  }
+
+  if (m.education?.length) {
+    out.push(section("Education"));
+    for (const e of m.education) {
+      out.push(
+        `<div class="r-entry"><span>${esc([e.school, e.location].filter(Boolean).join(", "))}</span>` +
+          `<span class="r-dates">${esc(e.dates)}</span></div>`
+      );
+      const detail = [e.degree, e.gpa ? `GPA ${e.gpa}` : ""].filter(Boolean).join(" | ");
+      if (detail) out.push(`<p>${esc(detail)}</p>`);
+    }
+  }
+
+  $("preview").innerHTML = out.join("");
+}
+
+const section = (title) => `<div class="r-section">${esc(title)}</div>`;
+
+/* --------------------------------------------------------------- helpers */
+
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body)
+  });
+
+  let data;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error(`${path} returned a non-JSON response (${res.status}).`);
+  }
+
+  if (!res.ok || data.error) throw new Error(data.error || `${path} failed (${res.status}).`);
+  return data;
+}
+
+async function withBusy(button, label, task, hintId) {
+  const original = button.textContent;
+  button.disabled = true;
+  button.textContent = label;
+  if (hintId) hint(hintId, "", "");
+
+  try {
+    await task();
+  } catch (err) {
+    const message = err?.message || String(err);
+    if (hintId) hint(hintId, message, "error");
+    toast(message, "error");
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
+}
+
+function show(id) {
+  const el = $(id);
+  el.classList.remove("is-hidden");
+  el.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function hint(id, message, tone = "") {
+  const el = $(id);
+  if (el) {
+    el.textContent = message;
+    el.className = `hint ${tone}`.trim();
+  }
+}
+
+let toastTimer;
+function toast(message, tone = "") {
+  const el = $("toast");
+  el.textContent = message;
+  el.className = `toast ${tone}`.trim();
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add("is-hidden"), 6000);
+}
+
+function toBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.onerror = () => reject(new Error("Could not read the generated file."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function bare(url) {
+  return String(url).replace(/^https?:\/\//, "").replace(/\/$/, "");
+}
+
+const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ESCAPES[ch]);
+}

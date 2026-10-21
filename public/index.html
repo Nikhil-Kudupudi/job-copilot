@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Job Copilot</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <span class="logo">NK</span>
+      <h1>Job Copilot</h1>
+      <span class="tagline">paste a job &rarr; score it &rarr; tailored one-page resume &rarr; logged</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Step 1 -->
+    <section class="card" id="step-input">
+      <div class="step"><span class="num">1</span> The job</div>
+
+      <label class="field">
+        <span>Job posting URL <em>(optional, sets platform + link in your tracker)</em></span>
+        <input type="url" id="job-url" placeholder="https://boards.greenhouse.io/...">
+      </label>
+
+      <label class="field">
+        <span>Job description</span>
+        <textarea id="jd" rows="12" placeholder="Paste the full job description here..."></textarea>
+      </label>
+
+      <div class="actions">
+        <button id="analyze" class="primary">Analyze &amp; score</button>
+        <span class="hint" id="input-hint"></span>
+      </div>
+    </section>
+
+    <!-- Step 2 -->
+    <section class="card is-hidden" id="step-analysis">
+      <div class="step"><span class="num">2</span> The verdict</div>
+      <div id="analysis"></div>
+      <div class="actions">
+        <button id="generate" class="primary">Generate tailored resume</button>
+        <span class="hint" id="analysis-hint"></span>
+      </div>
+    </section>
+
+    <!-- Step 3 -->
+    <section class="card is-hidden" id="step-resume">
+      <div class="step"><span class="num">3</span> Review &amp; apply</div>
+      <p class="note">
+        Check it below, download the PDF and submit it on the company's site.
+        <strong>Apply</strong> archives the resume and writes the row to your tracker.
+      </p>
+
+      <div class="actions">
+        <button id="download-pdf" class="primary">Download PDF</button>
+        <button id="download-docx" class="ghost">Download .docx</button>
+        <button id="apply" class="apply">Applied &mdash; log it</button>
+        <span class="hint" id="resume-hint"></span>
+      </div>
+
+      <div class="paper-shell">
+        <article class="paper" id="preview"></article>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast is-hidden" id="toast"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
