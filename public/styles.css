@@ -163,37 +163,57 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* Resume preview -- approximates the PDF, not pixel-exact */
 .paper-shell { margin-top: 20px; overflow-x: auto; background: var(--gray-100); padding: 18px; }
+/* Sizes are em-relative so the preview tracks the PDF: app.js sets this
+   element's font-size to the body size the renderer actually chose, and the
+   multipliers below mirror config() in resume-pdf.js. */
 .paper {
+  position: relative;
   width: 8.5in;
   min-height: 11in;
   margin: 0 auto;
-  padding: 0.47in;
+  padding: 0.53in;
   background: #fff;
   box-shadow: 0 1px 6px rgba(0,0,0,0.18);
   font-family: "Times New Roman", Times, serif;
-  font-size: 9.4pt;
-  line-height: 1.26;
+  font-size: 10.5pt;
+  line-height: 1.24;
   color: #000;
 }
-.paper .r-name { text-align: center; font-size: 18pt; font-weight: 700; letter-spacing: 0.5px; }
-.paper .r-headline { text-align: center; font-size: 9.8pt; font-weight: 700; margin-top: 2px; }
-.paper .r-contact { text-align: center; font-size: 8.6pt; margin-top: 3px; }
+/* No page-boundary marker here on purpose. Browser Times metrics run a little
+   looser than jsPDF's, so this preview is ~0.4in taller than the file it
+   previews; a hard line at 11in would report spills that do not exist. The PDF
+   renderer measures its own layout and reports the real page count, which the
+   hint above the preview shows. */
+.paper-caption {
+  max-width: 8.5in;
+  margin: 8px auto 0;
+  font-size: 0.74rem;
+  color: var(--gray-500);
+  text-align: center;
+}
+.paper .r-name { text-align: center; font-size: 1.72em; font-weight: 700; letter-spacing: 0.5px; line-height: 1.1; }
+.paper .r-headline { text-align: center; font-size: 0.98em; font-weight: 700; margin-top: 2px; }
+.paper .r-contact { text-align: center; font-size: 0.86em; margin-top: 3px; }
 .paper .r-section {
-  font-size: 10pt;
+  font-size: 1.02em;
   font-weight: 700;
   text-transform: uppercase;
   border-bottom: 1px solid #000;
-  margin: 10px 0 5px;
+  margin: 0.6em 0 0.28em;
   padding-bottom: 2px;
 }
-.paper .r-entry { display: flex; justify-content: space-between; gap: 16px; font-size: 9.6pt; font-weight: 700; margin-top: 5px; }
+.paper .r-entry { display: flex; justify-content: space-between; gap: 16px; font-size: 1em; font-weight: 700; margin-top: 0.35em; }
 .paper .r-entry .r-dates { white-space: nowrap; }
-.paper ul { list-style: none; margin: 2px 0; }
-.paper li { padding-left: 11pt; text-indent: -11pt; margin-bottom: 1px; }
+.paper ul { list-style: none; margin: 0.15em 0; }
+.paper li { padding-left: 1.05em; text-indent: -1.05em; margin-bottom: 0.1em; }
 .paper li::before { content: "\2022  "; }
-.paper .r-skill { margin-bottom: 1px; }
-.paper .r-skill b { font-weight: 700; }
-.paper .r-proj-title { font-size: 9.6pt; font-weight: 700; margin-top: 5px; }
+.paper .r-skill { margin-bottom: 0.1em; }
+.paper .r-proj-title { font-size: 1em; font-weight: 700; margin-top: 0.5em; }
+/* The PDF has no paragraph margins, so drop the browser's default 1em or the
+   preview runs materially taller than the page it is previewing. */
+.paper p { margin: 0 0 0.12em; }
+/* Metric emphasis -- the only bold inside prose, so numbers carry the glance. */
+.paper b { font-weight: 700; }
 
 /* Toast */
 .toast {

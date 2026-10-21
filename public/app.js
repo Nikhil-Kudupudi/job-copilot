@@ -6,6 +6,7 @@
  */
 
 import { clampTailored } from "./budget.js";
+import { emphasizeHtml } from "./emphasis.js";
 import { buildResumePdf } from "./resume-pdf.js";
 import { buildResumeDocx } from "./resume-docx.js";
 
@@ -88,14 +89,14 @@ function onGenerate() {
     const pdf = buildResumePdf(state.profile, state.model, { headline: state.headline });
     state.pdfBlob = pdf.blob;
 
-    renderPreview(state.model);
+    renderPreview(state.model, pdf.bodySize);
     show("step-resume");
     $("apply").disabled = false;
 
     if (pdf.pages > 1) {
       hint("resume-hint", `Spilled to ${pdf.pages} pages - trim bullets in profile.json.`, "error");
     } else {
-      hint("resume-hint", "One page, selectable text. Review before applying.", "ok");
+      hint("resume-hint", `One page at ${pdf.bodySize}pt, ${Math.round(pdf.fill * 100)}% filled.`, "ok");
     }
   }, "analysis-hint");
 }
@@ -197,7 +198,7 @@ function renderAnalysis(a) {
   `;
 }
 
-function renderPreview(m) {
+function renderPreview(m, bodySize) {
   const p = state.profile;
   const c = p.contacts || {};
   const out = [];
@@ -212,7 +213,7 @@ function renderPreview(m) {
   if (row2) out.push(`<div class="r-contact">${esc(row2)}</div>`);
 
   if (m.summary) {
-    out.push(section("Summary"), `<p>${esc(m.summary)}</p>`);
+    out.push(section("Summary"), `<p>${rich(m.summary)}</p>`);
   }
 
   if (m.skills?.length) {
@@ -232,7 +233,7 @@ function renderPreview(m) {
         `<div class="r-entry"><span>${esc(title)}</span><span class="r-dates">${esc(r.dates)}</span></div>`
       );
       if (r.bullets?.length) {
-        out.push(`<ul>${r.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`);
+        out.push(`<ul>${r.bullets.map((b) => `<li>${rich(b)}</li>`).join("")}</ul>`);
       }
     }
   }
@@ -242,7 +243,7 @@ function renderPreview(m) {
     for (const pr of m.projects) {
       const title = pr.tech?.length ? `${pr.name} | ${pr.tech.join(", ")}` : pr.name;
       out.push(`<div class="r-proj-title">${esc(title)}</div>`);
-      if (pr.bullet) out.push(`<p>${esc(pr.bullet)}</p>`);
+      if (pr.bullet) out.push(`<p>${rich(pr.bullet)}</p>`);
     }
   }
 
@@ -254,14 +255,19 @@ function renderPreview(m) {
           `<span class="r-dates">${esc(e.dates)}</span></div>`
       );
       const detail = [e.degree, e.gpa ? `GPA ${e.gpa}` : ""].filter(Boolean).join(" | ");
-      if (detail) out.push(`<p>${esc(detail)}</p>`);
+      if (detail) out.push(`<p>${rich(detail)}</p>`);
     }
   }
 
-  $("preview").innerHTML = out.join("");
+  const preview = $("preview");
+  // Track whatever type size the PDF renderer settled on, so what you review
+  // on screen is what lands in the file.
+  if (bodySize) preview.style.fontSize = `${bodySize}pt`;
+  preview.innerHTML = out.join("");
 }
 
 const section = (title) => `<div class="r-section">${esc(title)}</div>`;
+const rich = (text) => emphasizeHtml(text, esc);
 
 /* --------------------------------------------------------------- helpers */
 
