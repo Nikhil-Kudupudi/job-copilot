@@ -31,6 +31,9 @@ export async function onRequestPost({ request, env }) {
       system: SYSTEM,
       schema: analyzeSchema,
       schemaName: "job_analysis",
+      // Deterministic: the same JD must score the same every time, because this
+      // number drives an apply/skip decision. Tailoring keeps a little warmth.
+      temperature: 0,
       user: [
         "CANDIDATE PROFILE",
         candidateBrief(profile),
