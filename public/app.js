@@ -145,7 +145,8 @@ function onApply() {
     const verb = result.updated ? "updated" : "added";
     toast(`Row ${verb} in your tracker.`, "ok");
     hint("resume-hint", `Logged: ${state.analysis.company} — ${state.analysis.title}`, "ok");
-    $("apply").disabled = true;
+    // Left enabled on purpose: the sheet upserts on id, so clicking again
+    // updates this same row (e.g. after you change status) rather than adding one.
   }, "resume-hint");
 }
 

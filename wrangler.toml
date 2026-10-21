@@ -10,6 +10,9 @@ bucket_name = "job-copilot-resumes"
 # Non-secret defaults. Override MODEL_BASE_URL / MODEL_NAME to swap providers.
 # Secrets (MODEL_API_KEY, APPS_SCRIPT_URL) live in .dev.vars locally and in
 # Pages project secrets in production -- never here.
+# Free-tier models go 503 UNAVAILABLE for long stretches, so the adapter walks
+# this chain in order rather than failing. Reorder as capacity shifts.
 [vars]
 MODEL_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
-MODEL_NAME = "gemini-2.5-flash"
+MODEL_NAME = "gemini-3.6-flash"
+MODEL_FALLBACKS = "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.8-flash"
