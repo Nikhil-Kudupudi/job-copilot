@@ -194,8 +194,89 @@ function renderAnalysis(a) {
     <dl class="fields">
       ${fields.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v || "Unknown")}</dd></div>`).join("")}
     </dl>
-    <div class="chips">${(a.skills || []).map((s) => `<span class="chip">${esc(s)}</span>`).join("")}</div>
+    ${renderBreakdown(a)}
   `;
+}
+
+/**
+ * Show how the score was built. The weights and per-component points come from
+ * the scorer itself rather than being restated here, so this cannot drift out
+ * of sync with src/score.js.
+ */
+function renderBreakdown(a) {
+  const b = a.breakdown;
+  if (!b || !b.contributions) {
+    return `<div class="chips">${(a.skills || []).map((s) => `<span class="chip">${esc(s)}</span>`).join("")}</div>`;
+  }
+
+  const meters = [
+    ["Skills", b.contributions.skills, b.weights.skills,
+      `${Math.round(b.coverage * 100)}% of the technologies named`],
+    ["Seniority", b.contributions.seniority, b.weights.seniority, seniorityNote(b)],
+    ["Domain", b.contributions.domain, b.weights.domain,
+      b.domainFit ? "insurance / finance overlap" : "no domain overlap"]
+  ];
+
+  const out = [];
+
+  out.push(`<div class="meters">${meters.map(([label, got, max, note]) => `
+    <div class="meter">
+      <div class="meter-top"><span>${esc(label)}</span><b>${got}<small>/${max}</small></b></div>
+      <div class="meter-track"><i style="width:${Math.round((got / max) * 100)}%"></i></div>
+      <div class="meter-note">${esc(note)}</div>
+    </div>`).join("")}</div>`);
+
+  if (b.blockerFactor < 1) {
+    out.push(
+      `<p class="flag flag--block">Blocked by ${esc(b.blockers.join(", "))} ` +
+        `&mdash; total multiplied by ${b.blockerFactor}</p>`
+    );
+  }
+
+  if (b.lowSignal) {
+    out.push(
+      `<p class="flag flag--warn">No recognised technologies in this posting, ` +
+        `so treat the score as low-confidence.</p>`
+    );
+  }
+
+  out.push(chipGroup("You match", b.matched, "ok"));
+  out.push(chipGroup("Gaps", b.missing, "gap"));
+  out.push(chipGroup("Named in the posting but not scored", unscored(a), "muted"));
+
+  return out.filter(Boolean).join("");
+}
+
+function chipGroup(label, items, kind) {
+  if (!items?.length) return "";
+  return `<div class="chip-group">
+    <h4>${esc(label)} <span class="count">${items.length}</span></h4>
+    <div class="chips">${items.map((i) => `<span class="chip chip--${kind}">${esc(i)}</span>`).join("")}</div>
+  </div>`;
+}
+
+function seniorityNote(b) {
+  if (b.requiredYears === null || b.requiredYears === undefined) {
+    return `${b.seniority} title, no years stated`;
+  }
+  if (b.requiredYears > b.candidateYears) {
+    return `asks ${b.requiredYears}+ years vs your ${b.candidateYears}`;
+  }
+  return `${b.requiredYears} years required, met`;
+}
+
+/**
+ * Technologies the model saw in the posting that the scorer's vocabulary does
+ * not know about -- i.e. the scorer's blind spots, worth seeing so the
+ * vocabulary in src/score.js can be extended when it matters.
+ */
+function unscored(a) {
+  const b = a.breakdown || {};
+  const known = [...(b.matched || []), ...(b.missing || []), ...(b.alsoNamed || [])];
+  return (a.skills || []).filter((skill) => {
+    const name = String(skill).toLowerCase();
+    return !known.some((term) => name.includes(term) || term.includes(name));
+  });
 }
 
 function renderPreview(m, bodySize) {

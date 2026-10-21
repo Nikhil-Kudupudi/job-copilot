@@ -160,6 +160,76 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   padding: 3px 9px;
   border-radius: 2px;
 }
+.chip--ok {
+  background: rgba(47, 125, 79, 0.08);
+  border-color: rgba(47, 125, 79, 0.35);
+  color: var(--green);
+}
+.chip--gap {
+  background: rgba(163, 50, 39, 0.07);
+  border-color: rgba(163, 50, 39, 0.3);
+  color: var(--red);
+}
+.chip--muted {
+  background: transparent;
+  border-style: dashed;
+  color: var(--gray-500);
+}
+
+/* Score breakdown -- the arithmetic behind the number */
+.meters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 18px 24px;
+  margin-bottom: 16px;
+}
+.meter-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.meter-top span {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--gray-500);
+}
+.meter-top b { font-size: 1rem; font-weight: 600; }
+.meter-top small { font-size: 0.72rem; color: var(--gray-500); font-weight: 400; }
+.meter-track { height: 4px; background: var(--gray-100); border: 1px solid var(--gray-300); }
+.meter-track i { display: block; height: 100%; background: var(--gold); }
+.meter-note { font-size: 0.72rem; color: var(--gray-500); margin-top: 5px; line-height: 1.35; }
+
+.flag {
+  font-size: 0.8rem;
+  padding: 8px 12px;
+  margin-bottom: 14px;
+  border-left: 3px solid currentColor;
+}
+.flag--block { color: var(--red); background: rgba(163, 50, 39, 0.06); }
+.flag--warn { color: var(--amber); background: rgba(176, 122, 18, 0.07); }
+
+.chip-group { margin-top: 14px; }
+.chip-group h4 {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--gray-500);
+  font-weight: 400;
+  margin-bottom: 7px;
+}
+.chip-group .count {
+  display: inline-block;
+  background: var(--gray-100);
+  border: 1px solid var(--gray-300);
+  color: var(--gray-700);
+  padding: 0 6px;
+  margin-left: 4px;
+  border-radius: 8px;
+  font-size: 0.68rem;
+}
 
 /* Resume preview -- approximates the PDF, not pixel-exact */
 .paper-shell { margin-top: 20px; overflow-x: auto; background: var(--gray-100); padding: 18px; }
