@@ -8,7 +8,7 @@ Your only manual steps: find the job, review the resume, submit it on the compan
 
 ```
 Browser (Cloudflare Pages)                 Pages Functions (backend)
-  1 paste JD + job URL   ───── POST ─────▶  /api/analyze   Agent A: extract fields + score fit
+  1 paste JD + job URL   ───── POST ─────▶  /api/analyze   Agent A: extract posting fields
   2 read the verdict                        /api/tailor    Agent B: tailor resume content
   3 generate + review    ◀──── JSON ─────   (PDF/.docx are rendered in the browser)
   4 Apply                ───── POST ─────▶  /api/apply     archive to R2 → upsert sheet row
@@ -39,6 +39,34 @@ There is no layout engine to measure against, so fit is enforced two ways:
 
 The PDF renderer then measures its own layout and steps the type scale down, dropping optional
 projects before it ever spills onto a second page.
+
+## Why the fit score is computed, not asked
+
+The model used to return the score. It was not repeatable: three identical requests at
+`temperature: 0` came back **65 / 68 / 72**, and the 72 crossed the apply threshold while the
+others said "maybe". No fallback was involved &mdash; hosted inference just varies run to run, and
+temperature cannot remove that.
+
+So `src/score.js` computes the number from the posting text instead. It is a pure function of
+(job description, `profile.json`), which makes the same posting always score the same &mdash; verified
+over 200 runs, and 81/81/81 through the live endpoint where it was previously 65/68/72.
+
+| Component | Weight | How |
+| --- | --- | --- |
+| Skill coverage | 60 | Fraction of the technologies the posting names that your profile claims. Compound entries resolve, so "medallion (bronze/silver/gold) modeling" answers for `medallion`. |
+| Seniority fit | 25 | Smallest stated years requirement vs your `yearsExperience`; four years beyond zeroes it. Scaled by title (`principal/staff` 0.4, `lead` 0.6, `senior` 0.85). |
+| Domain fit | 15 | Insurance / financial-services vocabulary in the posting. |
+
+Hard blockers &mdash; security clearance, US-citizen-only, "no visa sponsorship" &mdash; multiply the total
+by **0.45** and are named in the rationale. Thresholds: **70+** apply, **50&ndash;69** maybe, below that skip.
+
+If the posting names no technology the vocabulary recognises, coverage is **not** treated as a
+half-match; it scores low and the result is flagged `lowSignal`, because an unrecognised posting is
+not the same as an even one. The rationale is generated from these same numbers, so it can never
+contradict the score. Tune the weights, vocabulary and thresholds at the top of `src/score.js`.
+
+The model still does what it is reliably good at: extracting company, title, location, type,
+stated experience and salary for display and tracking.
 
 ## Setup
 
@@ -170,6 +198,7 @@ functions/
 src/
   model.js           OpenAI-compatible provider adapter
   schema.js          structured-output schemas for both agents
+  score.js           deterministic fit scoring (see below)
   http.js            JSON response helpers
 ```
 

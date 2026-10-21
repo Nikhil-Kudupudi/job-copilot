@@ -1,0 +1,267 @@
+/**
+ * Deterministic fit scoring.
+ *
+ * The model used to return the number itself, which was not repeatable: three
+ * identical requests at temperature 0 scored 65 / 68 / 72, and one of those
+ * crossed the apply threshold. Hosted inference varies run to run regardless of
+ * temperature, so the score is now computed here instead -- a pure function of
+ * the job text and the master profile. Same posting in, same number out, every
+ * time, and the weights below are inspectable and tunable.
+ *
+ * The model is still used for what it is reliably good at: pulling out the
+ * company, title, location and salary for display and tracking.
+ */
+
+const WEIGHTS = { skills: 60, seniority: 25, domain: 15 };
+const THRESHOLDS = { apply: 70, maybe: 50 };
+
+/** Hard blockers. Any hit multiplies the final score down sharply. */
+const BLOCKERS = [
+  [/\b(?:active\s+)?(?:security\s+)?clearance\b/i, "security clearance required"],
+  [/\bTS\/SCI\b|\btop secret\b/i, "top secret clearance required"],
+  [/\b(?:us|u\.s\.)\s+citizens?(?:hip)?\s+(?:is\s+)?(?:required|only)\b/i, "US citizenship required"],
+  [/\bmust be a (?:us|u\.s\.) citizen\b/i, "US citizenship required"],
+  [/\b(?:no|not|without|unable to (?:offer|provide))\s+(?:visa\s+)?sponsorship\b/i, "no visa sponsorship"],
+  [/\bdoes not (?:offer|provide) (?:visa\s+)?sponsorship\b/i, "no visa sponsorship"]
+];
+const BLOCKER_FACTOR = 0.45;
+
+/** Domain overlap with the insurance / financial-services track in the profile. */
+const DOMAIN_TERMS = [
+  "insurance", "insurer", "insurers", "policy", "policies", "claims", "underwriting",
+  "actuarial", "fintech", "financial services", "banking", "investment",
+  "asset management", "capital markets", "payments"
+];
+
+/**
+ * Technologies a data/ML/backend posting might ask for. Used only to size the
+ * denominator: terms found in the posting but absent from the profile count as
+ * gaps, so the score reflects coverage of what the role wants rather than the
+ * raw size of the skill list.
+ */
+const VOCABULARY = [
+  "python", "sql", "java", "scala", "go", "golang", "rust", "c++", "typescript",
+  "javascript", "bash", "spark", "pyspark", "hadoop", "hive", "presto",
+  "trino", "flink", "beam", "kafka", "kinesis", "pulsar", "airflow", "prefect",
+  "dagster", "luigi", "dbt", "snowflake", "databricks", "redshift", "bigquery",
+  "synapse", "postgres", "postgresql", "mysql", "oracle", "sql server",
+  "mongodb", "cassandra", "dynamodb", "redis", "elasticsearch", "neo4j",
+  "delta lake", "iceberg", "hudi", "parquet", "avro", "polars", "pyarrow",
+  "pandas", "numpy", "aws", "gcp", "azure", "s3", "glue", "athena", "lambda",
+  "eventbridge", "sagemaker", "emr", "step functions", "cloud run", "bigtable",
+  "dataflow", "docker", "kubernetes", "terraform", "ansible", "jenkins",
+  "github actions", "gitlab ci", "ci/cd", "linux", "tableau", "looker",
+  "power bi", "superset", "datawrapper", "scikit-learn", "sklearn", "xgboost",
+  "lightgbm", "pytorch", "tensorflow", "keras", "mlflow", "kubeflow",
+  "nlp", "llm", "rag", "faiss", "embeddings", "vector store", "transformers",
+  "spark streaming", "medallion", "scd", "etl", "elt", "data modeling",
+  "data modelling", "dimensional", "star schema", "data quality",
+  "great expectations", "rest api", "graphql", "grpc", "microservices",
+  "express", "fastapi", "django", "flask", "react", "node.js", "nginx", "sap dqm"
+];
+
+/**
+ * @param {string} jdText raw job description
+ * @param {object} profile master profile
+ * @param {{requiredYears?: number|null}} [hints] optional model-extracted hints
+ */
+export function scoreJob(jdText, profile, hints = {}) {
+  const jd = normalize(jdText);
+  const candidateYears = Number(profile.yearsExperience) || 0;
+
+  // --- skills -------------------------------------------------------------
+  // Coverage is measured strictly over the technologies the posting names and
+  // the vocabulary recognises, so numerator and denominator stay symmetric.
+  // (Crediting extra profile terms in the numerator alone inflated the ratio.)
+  const owned = profileTerms(profile);
+  const demanded = VOCABULARY.filter((term) => hasTerm(jd, term));
+  const matched = demanded.filter((term) => owns(owned, term));
+  const missing = demanded.filter((term) => !owns(owned, term));
+
+  // Recognising nothing means the posting sits outside this vocabulary, not
+  // that it is a half-match. Score it low and flag the result as unreliable.
+  const lowSignal = demanded.length === 0;
+  const coverage = lowSignal ? 0.2 : matched.length / demanded.length;
+
+  // --- seniority ----------------------------------------------------------
+  const requiredYears = yearsRequired(jdText) ?? numberOr(hints.requiredYears, null);
+  const level = seniorityLevel(jdText);
+
+  let seniorityFit = 1;
+  if (requiredYears !== null && requiredYears > candidateYears) {
+    // Four years beyond the candidate zeroes this component out.
+    seniorityFit = Math.max(0, 1 - (requiredYears - candidateYears) / 4);
+  }
+  seniorityFit *= level.factor;
+
+  // --- domain -------------------------------------------------------------
+  const domainHits = DOMAIN_TERMS.filter((term) => hasTerm(jd, term));
+  const domainFit = domainHits.length === 0 ? 0 : domainHits.length === 1 ? 0.6 : 1;
+
+  // --- combine ------------------------------------------------------------
+  const blockers = [
+    ...new Set(BLOCKERS.filter(([re]) => re.test(jdText)).map(([, label]) => label))
+  ];
+
+  const base =
+    WEIGHTS.skills * coverage +
+    WEIGHTS.seniority * seniorityFit +
+    WEIGHTS.domain * domainFit;
+
+  const fitScore = clamp(Math.round(base * (blockers.length ? BLOCKER_FACTOR : 1)));
+
+  return {
+    fitScore,
+    recommendation:
+      fitScore >= THRESHOLDS.apply ? "apply" : fitScore >= THRESHOLDS.maybe ? "maybe" : "skip",
+    rationale: explain({
+      matchCount: matched.length,
+      demandCount: demanded.length,
+      lowSignal,
+      missing, requiredYears, candidateYears, level, domainHits, blockers
+    }),
+    breakdown: {
+      coverage: round2(coverage),
+      lowSignal,
+      matched: matched.slice().sort(),
+      missing: missing.slice().sort(),
+      alsoNamed: [...owned].filter((t) => !demanded.includes(t) && hasTerm(jd, t)).sort(),
+      requiredYears,
+      seniority: level.label,
+      seniorityFit: round2(seniorityFit),
+      domainFit: round2(domainFit),
+      blockers
+    }
+  };
+}
+
+/** A short sentence derived from the same numbers that produced the score. */
+function explain(d) {
+  const parts = [];
+
+  if (d.blockers.length) parts.push(`blocked by ${d.blockers.join(" and ")}`);
+
+  if (d.lowSignal) {
+    parts.push("no recognised technologies in the posting, so this score is low-confidence");
+  } else if (d.demandCount) {
+    parts.push(`matches ${d.matchCount} of ${d.demandCount} technologies named in the posting`);
+  }
+
+  if (d.requiredYears !== null && d.requiredYears > d.candidateYears) {
+    parts.push(`asks ${d.requiredYears}+ years against your ${d.candidateYears}`);
+  } else if (d.requiredYears !== null) {
+    parts.push(`experience requirement of ${d.requiredYears} years is met`);
+  }
+
+  if (d.level.label !== "unspecified" && d.level.factor < 1) {
+    parts.push(`${d.level.label} title is a stretch`);
+  }
+
+  if (d.domainHits.length) parts.push(`domain overlap on ${d.domainHits.slice(0, 3).join(", ")}`);
+
+  const gaps = d.missing.slice(0, 4);
+  if (gaps.length) parts.push(`gaps: ${gaps.join(", ")}`);
+
+  const sentence = parts.join("; ");
+  return sentence ? `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.` : "No signal found in the posting.";
+}
+
+/* ------------------------------------------------------------------ helpers */
+
+/** Collapse to lowercase, keeping the punctuation that lives inside tech names. */
+function normalize(text) {
+  return ` ${String(text ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9+#./ -]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()} `;
+}
+
+/** Whole-term containment against the normalized haystack. */
+function hasTerm(haystack, term) {
+  const t = String(term).trim();
+  return t.length > 1 && haystack.includes(` ${t} `);
+}
+
+/**
+ * Does the profile claim this technology?
+ *
+ * Exact match first, then whole-word containment inside a compound entry, so
+ * "medallion (bronze/silver/gold) modeling" answers for "medallion" and
+ * "SCD Type 1/2" answers for "scd" without having to enumerate every alias.
+ */
+function owns(ownedTerms, term) {
+  if (ownedTerms.has(term)) return true;
+  const needle = ` ${term} `;
+  for (const candidate of ownedTerms) {
+    if (` ${candidate} `.includes(needle)) return true;
+  }
+  return false;
+}
+
+/**
+ * Every term the profile can claim: skill entries plus the tech tags on each
+ * role and project, expanded so "PySpark/Spark" and "AWS (S3, Glue, ...)"
+ * contribute their individual technologies.
+ */
+function profileTerms(profile) {
+  const terms = new Set();
+  const take = (value) => expand(value).forEach((t) => terms.add(t));
+
+  Object.values(profile.skills || {}).flat().forEach(take);
+  (profile.experience || []).forEach((role) => (role.tech || []).forEach(take));
+  (profile.projects || []).forEach((p) => (p.tech || []).forEach(take));
+
+  return terms;
+}
+
+/** "AWS (S3, Glue)" -> aws, s3, glue.  "PySpark/Spark" -> pyspark, spark. */
+function expand(skill) {
+  const out = new Set();
+  const raw = String(skill ?? "");
+
+  const add = (value) => {
+    const t = normalize(value).trim();
+    if (t.length > 1) out.add(t);
+    // "SCD Type 1/2" should also answer to "scd type"; "Python 3" to "python".
+    const stripped = t.replace(/[\s/]*\d[\d./]*$/, "").trim();
+    if (stripped.length > 1 && stripped !== t) out.add(stripped);
+  };
+
+  const parenthetical = raw.match(/\(([^)]*)\)/);
+  const base = raw.replace(/\([^)]*\)/g, " ");
+
+  add(base);
+  base.split("/").forEach(add);
+  if (parenthetical) parenthetical[1].split(",").forEach(add);
+
+  return [...out];
+}
+
+/** Smallest stated years-of-experience requirement, if the posting gives one. */
+function yearsRequired(text) {
+  const matches = [
+    ...String(text ?? "").matchAll(/(\d{1,2})\s*\+?\s*(?:-|to)?\s*(?:\d{1,2})?\s*years?/gi)
+  ];
+  const values = matches
+    .map((m) => Number(m[1]))
+    .filter((n) => Number.isFinite(n) && n > 0 && n <= 25);
+  return values.length ? Math.min(...values) : null;
+}
+
+function seniorityLevel(text) {
+  const t = String(text ?? "");
+  if (/\b(principal|staff|director|head of|vp|vice president|architect)\b/i.test(t)) {
+    return { label: "principal/staff", factor: 0.4 };
+  }
+  if (/\b(lead|manager)\b/i.test(t)) return { label: "lead", factor: 0.6 };
+  if (/\bsenior\b|\bsr\.?\b/i.test(t)) return { label: "senior", factor: 0.85 };
+  if (/\b(junior|jr\.?|entry[- ]level|new grad|graduate|intern)\b/i.test(t)) {
+    return { label: "junior", factor: 1 };
+  }
+  return { label: "unspecified", factor: 1 };
+}
+
+const clamp = (n) => Math.max(0, Math.min(100, n));
+const round2 = (n) => Math.round(n * 100) / 100;
+const numberOr = (v, fallback) => (Number.isFinite(Number(v)) ? Number(v) : fallback);

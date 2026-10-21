@@ -19,13 +19,10 @@ export const analyzeSchema = {
     skills: { type: "array", items: { type: "string" }, description: "Core technical skills the role asks for." },
     requirements: { type: "array", items: { type: "string" }, description: "Hard requirements, shortest form." },
     salary: { type: ["string", "null"], description: "Compensation range if stated, else null." },
-    fitScore: { type: "integer", description: "0-100 match between THIS candidate and the role." },
-    recommendation: { type: "string", enum: ["apply", "maybe", "skip"] },
-    rationale: { type: "string", description: "One or two sentences explaining the score." }
   },
   required: [
     "company", "title", "location", "jobType", "experience", "seniority",
-    "skills", "requirements", "salary", "fitScore", "recommendation", "rationale"
+    "skills", "requirements", "salary"
   ]
 };
 
