@@ -39,26 +39,93 @@ const DOMAIN_TERMS = [
  * gaps, so the score reflects coverage of what the role wants rather than the
  * raw size of the skill list.
  */
-const VOCABULARY = [
-  "python", "sql", "java", "scala", "go", "golang", "rust", "c++", "typescript",
-  "javascript", "bash", "spark", "pyspark", "hadoop", "hive", "presto",
-  "trino", "flink", "beam", "kafka", "kinesis", "pulsar", "airflow", "prefect",
-  "dagster", "luigi", "dbt", "snowflake", "databricks", "redshift", "bigquery",
-  "synapse", "postgres", "postgresql", "mysql", "oracle", "sql server",
-  "mongodb", "cassandra", "dynamodb", "redis", "elasticsearch", "neo4j",
-  "delta lake", "iceberg", "hudi", "parquet", "avro", "polars", "pyarrow",
-  "pandas", "numpy", "aws", "gcp", "azure", "s3", "glue", "athena", "lambda",
-  "eventbridge", "sagemaker", "emr", "step functions", "cloud run", "bigtable",
-  "dataflow", "docker", "kubernetes", "terraform", "ansible", "jenkins",
-  "github actions", "gitlab ci", "ci/cd", "linux", "tableau", "looker",
-  "power bi", "superset", "datawrapper", "scikit-learn", "sklearn", "xgboost",
-  "lightgbm", "pytorch", "tensorflow", "keras", "mlflow", "kubeflow",
-  "nlp", "llm", "rag", "faiss", "embeddings", "vector store", "transformers",
-  "spark streaming", "medallion", "scd", "etl", "elt", "data modeling",
-  "data modelling", "dimensional", "star schema", "data quality",
-  "great expectations", "rest api", "graphql", "grpc", "microservices",
-  "express", "fastapi", "django", "flask", "react", "node.js", "nginx", "sap dqm"
-];
+const VOCABULARY = [...new Set([
+  // Languages and shells. Bare "go" is deliberately absent: at two characters
+  // it matches ordinary prose ("we go fast") and would invent a gap.
+  "python", "sql", "java", "scala", "golang", "rust", "c++", "c#", "kotlin",
+  "typescript", "javascript", "bash", "powershell", "julia", "matlab", "sas",
+
+  // Processing engines and dataframes
+  "spark", "pyspark", "spark streaming", "flink", "beam", "hadoop", "mapreduce",
+  "hive", "presto", "trino", "starburst", "dremio", "polars", "pyarrow",
+  "pandas", "numpy", "duckdb", "dask",
+
+  // Warehouses, lakehouse and file formats
+  "snowflake", "databricks", "bigquery", "redshift", "synapse", "clickhouse",
+  "firebolt", "motherduck", "teradata", "vertica", "greenplum", "delta lake",
+  "iceberg", "hudi", "lakehouse", "unity catalog", "parquet", "avro", "orc",
+  "protobuf",
+
+  // Ingestion and change data capture
+  "fivetran", "airbyte", "stitch", "meltano", "singer", "matillion",
+  "informatica", "talend", "nifi", "debezium", "segment", "rudderstack", "hevo",
+  "kafka connect", "cdc", "change data capture",
+
+  // Transformation and modelling
+  "dbt", "sqlmesh", "dataform", "medallion", "scd", "star schema",
+  "snowflake schema", "data vault", "kimball", "dimensional", "data modeling",
+  "data modelling", "normalization", "denormalization", "etl", "elt", "olap",
+  "oltp", "data mesh",
+
+  // Orchestration
+  "airflow", "prefect", "dagster", "mage", "kestra", "luigi", "oozie",
+  "argo workflows", "temporal", "step functions", "control-m", "autosys",
+
+  // Streaming and messaging
+  "kafka", "kinesis", "pulsar", "redpanda", "confluent", "ksqldb", "materialize",
+  "schema registry", "rabbitmq", "sqs", "sns", "pubsub", "event hubs", "msk",
+
+  // Data quality and observability
+  "great expectations", "monte carlo", "soda", "datafold", "bigeye", "elementary",
+  "anomalo", "deequ", "data quality", "data lineage", "data contract",
+  "data observability",
+
+  // Catalog and governance
+  "datahub", "amundsen", "collibra", "alation", "atlan", "openmetadata",
+  "purview", "glue catalog", "data catalog", "gdpr", "hipaa", "pii", "soc 2",
+
+  // Activation / reverse ETL
+  "hightouch",
+
+  // BI and visualisation
+  "tableau", "looker", "lookml", "power bi", "superset", "preset", "metabase",
+  "quicksight", "thoughtspot", "domo", "qlik", "datawrapper", "streamlit",
+  "plotly",
+
+  // Databases
+  "postgres", "postgresql", "mysql", "oracle", "sql server", "mongodb",
+  "cassandra", "scylla", "hbase", "couchbase", "dynamodb", "redis",
+  "elasticsearch", "opensearch", "neo4j", "cockroachdb", "planetscale",
+  "supabase", "timescaledb", "influxdb",
+
+  // Cloud platforms and services
+  "aws", "gcp", "azure", "s3", "gcs", "adls", "hdfs", "glue", "athena",
+  "lambda", "eventbridge", "sagemaker", "emr", "cloud run", "bigtable",
+  "dataflow", "dataproc", "vertex ai", "azure ml", "eks", "ecs", "fargate",
+  "cloudformation", "cdk", "serverless",
+
+  // ML and MLOps
+  "scikit-learn", "sklearn", "xgboost", "lightgbm", "catboost", "pytorch",
+  "tensorflow", "keras", "mlflow", "kubeflow", "wandb", "dvc", "bentoml",
+  "seldon", "feature store", "tecton", "triton", "onnx", "sagemaker pipelines",
+  "model registry", "model monitoring", "experiment tracking",
+
+  // AI and LLM systems
+  "nlp", "llm", "rag", "faiss", "embeddings", "vector store", "vector database",
+  "transformers", "huggingface", "langchain", "llamaindex", "pinecone",
+  "weaviate", "qdrant", "chroma", "milvus", "pgvector", "prompt engineering",
+  "fine-tuning",
+
+  // Platform and DevOps
+  "docker", "kubernetes", "terraform", "pulumi", "helm", "argocd", "ansible",
+  "jenkins", "github actions", "gitlab ci", "circleci", "buildkite", "ci/cd",
+  "linux", "datadog", "grafana", "prometheus", "splunk", "opentelemetry",
+  "sentry",
+
+  // Backend and APIs
+  "rest api", "graphql", "grpc", "microservices", "express", "fastapi",
+  "django", "flask", "react", "node.js", "nginx", "kafka streams", "sap dqm"
+])];
 
 /**
  * @param {string} jdText raw job description
