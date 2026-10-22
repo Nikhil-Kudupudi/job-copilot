@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "npx wrangler pages dev",
-    "deploy": "npx wrangler pages deploy",
+    "deploy:manual": "npx wrangler pages deploy",
     "secrets": "echo \"wrangler pages secret put MODEL_API_KEY  &&  wrangler pages secret put APPS_SCRIPT_URL\""
   },
   "devDependencies": {
