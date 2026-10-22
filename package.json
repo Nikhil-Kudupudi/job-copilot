@@ -5,8 +5,8 @@
   "description": "Paste a job description, get a fit score and a tailored one-page resume, then log the application to Google Sheets with one click.",
   "type": "module",
   "scripts": {
-    "dev": "wrangler pages dev",
-    "deploy": "wrangler pages deploy",
+    "dev": "npx wrangler pages dev",
+    "deploy": "npx wrangler pages deploy",
     "secrets": "echo \"wrangler pages secret put MODEL_API_KEY  &&  wrangler pages secret put APPS_SCRIPT_URL\""
   },
   "devDependencies": {
