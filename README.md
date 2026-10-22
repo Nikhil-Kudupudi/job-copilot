@@ -139,7 +139,20 @@ git push -u origin main
 ```
 
 Then in the Cloudflare dashboard: **Workers &amp; Pages &rarr; Create &rarr; Pages &rarr; Connect to Git**,
-pick the repo, production branch `main`, build output `public`. In the project's settings add:
+pick the repo, production branch `main`, build output `public`.
+
+**Build settings.** Framework preset **None**, build command **empty**. There is nothing to compile:
+`public/` is already servable, `dependencies` is empty (jspdf and docx load from a CDN at runtime),
+and Cloudflare bundles `functions/` itself. A framework preset prefills `npm run build`, which does
+not exist here and fails the deploy.
+
+**Deploy command.** Leave it empty too &mdash; a Pages Git integration publishes the output directory on
+its own. Cloudflare may auto-detect the `deploy` script and prefill it, which then fails with
+`wrangler: not found`, because wrangler is a local devDependency and is not on `PATH` in the build
+container's plain `sh`. If the field cannot be left empty, use `npx wrangler pages deploy` (the
+package scripts are written with `npx` for this reason).
+
+In the project's settings add:
 
 - **Variables and Secrets**: `MODEL_API_KEY`, `APPS_SCRIPT_URL` (as encrypted secrets)
 - **R2 bindings**: `RESUMES` &rarr; `job-copilot-resumes`
