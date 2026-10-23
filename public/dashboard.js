@@ -13,6 +13,7 @@
  */
 
 import { normaliseLocation } from "./locations.js";
+import { classify, LABELS } from "./jobdims.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -51,7 +52,8 @@ async function init() {
   renderKpis();
   renderStatus();
   renderMonths();
-  renderRanked("job-types", countBy(rows, (r) => text(r.jobType) || "Not stated"));
+  renderRanked("arrangement", countBy(rows, (r) => classify(r).arrangement));
+  renderRanked("employment", countBy(rows, (r) => classify(r).employment));
   renderRanked("locations", countBy(rows, (r) => normaliseLocation(r.location).label));
   setupTable();
 }
@@ -141,7 +143,14 @@ function renderMonths() {
 
 function renderRanked(id, counts) {
   const host = $(id);
-  const entries = Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  // Ranked by count, except "Not stated" always sinks to the bottom -- a gap in
+  // the data should not outrank the categories the chart is actually about.
+  const entries = Object.entries(counts).sort((a, b) => {
+    const aUnknown = a[0] === LABELS.notStated;
+    const bUnknown = b[0] === LABELS.notStated;
+    if (aUnknown !== bUnknown) return aUnknown ? 1 : -1;
+    return b[1] - a[1] || a[0].localeCompare(b[0]);
+  });
 
   if (!entries.length) {
     host.innerHTML = `<p class="muted">Nothing to show yet.</p>`;
@@ -228,6 +237,7 @@ function renderRows() {
         <td class="company">${esc(r.company || "—")}</td>
         <td>${title}</td>
         <td>${esc(normaliseLocation(r.location).label)}</td>
+        <td>${esc(typeLabel(r))}</td>
         <td class="numeric">${esc(shortDate(appliedAt(r)))}</td>
         <td><span class="pill" style="--tone:${STATUS_TONE[status]}"><span class="dot"></span>${esc(status)}</span></td>
         <td class="numeric">${fit === null ? "&mdash;" : fit}</td>
@@ -238,14 +248,16 @@ function renderRows() {
 }
 
 function exportCsv(list) {
-  const headers = ["Company", "Title", "Location", "Applied", "Status", "Fit", "Platform", "Job URL", "Resume", "Notes"];
+  const headers = ["Company", "Title", "Location", "Arrangement", "Employment", "Applied", "Status", "Fit", "Platform", "Job URL", "Resume", "Notes"];
   const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lines = list.map((r) =>
-    [
-      r.company, r.title, normaliseLocation(r.location).label, shortDate(appliedAt(r)),
+  const lines = list.map((r) => {
+    const dims = classify(r);
+    return [
+      r.company, r.title, normaliseLocation(r.location).label,
+      dims.arrangement, dims.employment, shortDate(appliedAt(r)),
       statusOf(r), fitScore(r) ?? "", r.platform, r.url, r.resume, r.notes
-    ].map(cell).join(",")
-  );
+    ].map(cell).join(",");
+  });
 
   const blob = new Blob([[headers.map(cell).join(","), ...lines].join("\r\n")], { type: "text/csv" });
   const url = URL.createObjectURL(blob);
@@ -267,6 +279,13 @@ function statusCounts() {
 function statusOf(row) {
   const value = text(row.status);
   return STATUS_ORDER.find((s) => s.toLowerCase() === value.toLowerCase()) || "Other";
+}
+
+/** Both dimensions in one cell, dropping whichever is unknown. */
+function typeLabel(row) {
+  const { arrangement, employment } = classify(row);
+  const parts = [employment, arrangement].filter((v) => v && v !== LABELS.notStated);
+  return parts.length ? parts.join(" · ") : "—";
 }
 
 /** The Apply button writes "Fit 81/100 - rationale" into notes. */

@@ -237,7 +237,7 @@ the `upsert` action and matches the `Applications` sheet headers exactly:
 | Column | Filled with |
 | --- | --- |
 | `id` | a UUID, also the R2 object key &mdash; re-applying **updates** the row instead of duplicating it |
-| `company` `title` `location` `jobType` `experience` | extracted by Agent A |
+| `company` `title` `location` `jobType` `arrangement` `experience` | extracted by Agent A |
 | `platform` | derived from the job URL host (Greenhouse, Lever, Workday, LinkedIn, &hellip;) |
 | `url` | the job posting URL you pasted |
 | `resume` | `https://<your-app>/resume/<id>` &mdash; the archived PDF |
@@ -247,6 +247,36 @@ the `upsert` action and matches the `Applications` sheet headers exactly:
 
 The fit score rides in `notes` so the sheet schema stays untouched. To give it its own column,
 add `'fitScore'` to the `HEADERS` array in the Apps Script and send it in `row`.
+
+### Job type is two dimensions
+
+`jobType` was holding both at once &mdash; the Chrome extension wrote work arrangement (`On site`,
+`Hybrid`, `Remote`) while the Apply button wrote employment type (`Full-time`). They are now
+separate: **`jobType` means employment type only**, and a new **`arrangement`** column carries where
+the work happens.
+
+To store it, add one entry to the Apps Script's `HEADERS` array:
+
+```js
+var HEADERS = ['id', 'company', 'title', 'location', 'jobType', 'arrangement', 'experience',
+               'platform', 'url', 'resume', 'status', 'appliedDate',
+               'statusUpdatedAt', 'notes'];
+```
+
+`headerIndex_` appends any header the sheet does not have yet and maps by name rather than
+position, so this is non-destructive and the order above does not need to match the sheet.
+Until you add it, `upsertRows_` simply ignores the key &mdash; `/api/apply` already sends it, so
+nothing breaks either way.
+
+**Historical rows keep working regardless.** `public/jobdims.js` derives both dimensions from
+whatever text a row carries (`arrangement` if present, else `jobType`, `location`, `title`), so the
+rows written before the split still chart correctly. An explicit value always wins; failing that
+the most specific label in any field wins, so a `Full-time` jobType cannot mask a
+"Software Engineer **Intern**" title. On the existing sheet this recovers an arrangement for 12 of
+13 rows and finds 3 internships that the `jobType` column never recorded.
+
+`Not stated` is always sorted last in these charts, whatever its count &mdash; a gap in the data should
+not outrank the categories the chart is about.
 
 Because the call is server-side, the `/exec` URL never reaches the browser and there is no CORS
 preflight. Apps Script answers a POST with a 302 to `script.googleusercontent.com`; `fetch`

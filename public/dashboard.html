@@ -37,18 +37,27 @@
         <div class="chart-months" id="months"></div>
       </section>
 
+      <!-- Two dimensions, two charts. The sheet's jobType column used to hold
+           both at once, which made a single chart add apples to oranges. -->
       <div class="grid-2">
         <section class="card">
-          <h2>Job type</h2>
-          <div class="ranked" id="job-types"></div>
+          <h2>Work arrangement</h2>
+          <p class="sub">Where the work happens</p>
+          <div class="ranked" id="arrangement"></div>
         </section>
 
         <section class="card">
-          <h2>Top locations</h2>
-          <p class="sub">Grouped by state; remote roles with no state shown as Remote&nbsp;(US)</p>
-          <div class="ranked" id="locations"></div>
+          <h2>Employment type</h2>
+          <p class="sub">How the role is engaged</p>
+          <div class="ranked" id="employment"></div>
         </section>
       </div>
+
+      <section class="card">
+        <h2>Top locations</h2>
+        <p class="sub">Grouped by state; remote roles with no state shown as Remote&nbsp;(US)</p>
+        <div class="ranked" id="locations"></div>
+      </section>
 
       <section class="card">
         <div class="table-head">
@@ -68,6 +77,7 @@
                 <th>Company</th>
                 <th>Title</th>
                 <th>Location</th>
+                <th>Type</th>
                 <th>Applied</th>
                 <th>Status</th>
                 <th>Fit</th>

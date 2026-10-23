@@ -13,7 +13,8 @@ export const analyzeSchema = {
     company: { type: "string", description: "Hiring company name. 'Unknown' if the JD never says." },
     title: { type: "string", description: "Role title exactly as posted." },
     location: { type: "string", description: "City, State / Remote / Hybrid - Location." },
-    jobType: { type: "string", description: "Full-time, Part-time, Contract, Internship, etc." },
+    jobType: { type: "string", description: "EMPLOYMENT TYPE ONLY: Full-time, Part-time, Contract or Internship. Never a work arrangement. 'Unknown' if not stated." },
+    arrangement: { type: "string", description: "WORK ARRANGEMENT ONLY: On site, Hybrid or Remote. Never an employment type. 'Unknown' if not stated." },
     experience: { type: "string", description: "Required experience as stated, e.g. '3+ years', 'Senior'." },
     seniority: { type: "string", description: "Junior, Mid, Senior, Staff, Lead or Unspecified." },
     skills: { type: "array", items: { type: "string" }, description: "Core technical skills the role asks for." },
@@ -21,8 +22,8 @@ export const analyzeSchema = {
     salary: { type: ["string", "null"], description: "Compensation range if stated, else null." },
   },
   required: [
-    "company", "title", "location", "jobType", "experience", "seniority",
-    "skills", "requirements", "salary"
+    "company", "title", "location", "jobType", "arrangement", "experience",
+    "seniority", "skills", "requirements", "salary"
   ]
 };
 

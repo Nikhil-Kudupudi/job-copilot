@@ -242,7 +242,7 @@
 .table-scroll { overflow-x: auto; }
 /* min-width stops width:100% from crushing columns to the point where nowrap
    cells overflow into their neighbours; the wrapper scrolls instead. */
-table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 0.86rem; }
+table { width: 100%; min-width: 860px; border-collapse: collapse; font-size: 0.86rem; }
 th, td {
   text-align: left;
   padding: 9px 10px;
@@ -261,7 +261,7 @@ th {
 tbody tr:hover { background: var(--gray-100); }
 td.company { font-weight: 600; }
 td.numeric { font-variant-numeric: tabular-nums; white-space: nowrap; }
-th:nth-child(4), td:nth-child(4) { white-space: nowrap; }
+
 td a { color: var(--charcoal); }
 
 .pill {
