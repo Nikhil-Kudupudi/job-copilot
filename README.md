@@ -60,6 +60,29 @@ over 200 runs, and 81/81/81 through the live endpoint where it was previously 65
 Hard blockers &mdash; security clearance, US-citizen-only, "no visa sponsorship" &mdash; multiply the total
 by **0.45** and are named in the rationale. Thresholds: **70+** apply, **50&ndash;69** maybe, below that skip.
 
+### Reading the years requirement
+
+Matching any `N years` in the posting reads marketing copy as a requirement. A CarGurus internship
+boasting it had "been **profitable for over 15 years**" was scored as demanding 15 years, which
+zeroed the seniority component and turned an over-qualified match into a skip.
+
+A number only counts as a requirement when it sits in requirement context:
+
+| Counted | Ignored |
+| --- | --- |
+| `4+ years of professional experience` | `profitable for over 15 years` |
+| `3+ years experience` | `founded 20 years ago` |
+| `minimum 5 years`, `at least 6 years in data engineering` | `10 years in business` |
+| `2-4 years of experience`, `3 years' experience` | `served customers for 12 years` |
+
+`years in …` is the ambiguous one &mdash; "6 years in data engineering" is a requirement while "10 years
+in business" is a boast &mdash; so a short list of company-age nouns (`business`, `operations`,
+`existence`, `service`, `profitability`, `the market`) is excluded explicitly.
+
+**Internships skip the years check entirely**, including the model-supplied hint. An internship has
+no years requirement, and scoring one on years penalises the candidate for being over-qualified.
+`internship: true` appears in the breakdown and the rationale says so.
+
 If the posting names no technology the vocabulary recognises, coverage is **not** treated as a
 half-match; it scores low and the result is flagged `lowSignal`, because an unrecognised posting is
 not the same as an even one. The rationale is generated from these same numbers, so it can never

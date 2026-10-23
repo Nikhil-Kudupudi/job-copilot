@@ -151,7 +151,12 @@ export function scoreJob(jdText, profile, hints = {}) {
   const coverage = lowSignal ? 0.2 : matched.length / demanded.length;
 
   // --- seniority ----------------------------------------------------------
-  const requiredYears = yearsRequired(jdText) ?? numberOr(hints.requiredYears, null);
+  // An internship short-circuits the years requirement entirely, including the
+  // model-supplied hint, so no stray number can penalise being over-qualified.
+  const internship = INTERNSHIP.test(jdText);
+  const requiredYears = internship
+    ? null
+    : yearsRequired(jdText) ?? numberOr(hints.requiredYears, null);
   const level = seniorityLevel(jdText);
 
   let seniorityFit = 1;
@@ -184,7 +189,7 @@ export function scoreJob(jdText, profile, hints = {}) {
     rationale: explain({
       matchCount: matched.length,
       demandCount: demanded.length,
-      lowSignal,
+      lowSignal, internship,
       missing, requiredYears, candidateYears, level, domainHits, blockers
     }),
     breakdown: {
@@ -195,6 +200,7 @@ export function scoreJob(jdText, profile, hints = {}) {
       alsoNamed: [...owned].filter((t) => !demanded.includes(t) && hasTerm(jd, t)).sort(),
       requiredYears,
       candidateYears,
+      internship,
       seniority: level.label,
       seniorityFit: round2(seniorityFit),
       domainFit: round2(domainFit),
@@ -224,7 +230,9 @@ function explain(d) {
     parts.push(`matches ${d.matchCount} of ${d.demandCount} technologies named in the posting`);
   }
 
-  if (d.requiredYears !== null && d.requiredYears > d.candidateYears) {
+  if (d.internship) {
+    parts.push("internship, so no years requirement applies");
+  } else if (d.requiredYears !== null && d.requiredYears > d.candidateYears) {
     parts.push(`asks ${d.requiredYears}+ years against your ${d.candidateYears}`);
   } else if (d.requiredYears !== null) {
     parts.push(`experience requirement of ${d.requiredYears} years is met`);
@@ -318,14 +326,50 @@ function expand(skill) {
   return [...out];
 }
 
-/** Smallest stated years-of-experience requirement, if the posting gives one. */
+/**
+ * Smallest stated years-of-experience REQUIREMENT.
+ *
+ * Matching any "N years" anywhere reads company boilerplate as a requirement.
+ * A posting bragging it had "been profitable for over 15 years" was scored as
+ * demanding 15 years, which zeroed the seniority component and flipped the
+ * verdict on an internship. A match must therefore sit in requirement context:
+ * followed by "experience", or by of/in/with plus what the experience is in, or
+ * introduced by minimum / at least / requires.
+ */
+const YEARS_RANGE = String.raw`(\d{1,2})\s*\+?\s*(?:(?:-|to|–)\s*\d{1,2}\s*\+?)?\s*years?(?:['’]s?)?`;
+
+/**
+ * "6 years in data engineering" is a requirement; "10 years in business" is the
+ * company describing itself. Both read as "years in X", so the few nouns that
+ * only ever follow a company-age boast are excluded explicitly.
+ */
+const COMPANY_AGE_NOUNS = String.raw`(?!business\b|operations?\b|existence\b|service\b|profitability\b|the\s+market\b)`;
+
+const YEARS_PATTERNS = [
+  new RegExp(`${YEARS_RANGE}\\s+(?:of|in|with)\\s+${COMPANY_AGE_NOUNS}`, "gi"),
+  new RegExp(`${YEARS_RANGE}\\s+experience`, "gi"),
+  new RegExp(String.raw`(?:minimum(?:\s+of)?|at\s+least|requires?)\s+(\d{1,2})\s*\+?\s*years?`, "gi")
+];
+
+/**
+ * Internships do not carry a years requirement, whatever numbers appear in the
+ * posting. Scoring one on years punishes the candidate for being over-qualified.
+ */
+const INTERNSHIP =
+  /\bintern\b|\binternship\b|\bco[\s-]?op\b|\bcurrently pursuing\b|\bpursuing a (?:bachelor|master)/i;
+
 function yearsRequired(text) {
-  const matches = [
-    ...String(text ?? "").matchAll(/(\d{1,2})\s*\+?\s*(?:-|to)?\s*(?:\d{1,2})?\s*years?/gi)
-  ];
-  const values = matches
-    .map((m) => Number(m[1]))
-    .filter((n) => Number.isFinite(n) && n > 0 && n <= 25);
+  const source = String(text ?? "");
+  if (INTERNSHIP.test(source)) return null;
+
+  const values = [];
+  for (const pattern of YEARS_PATTERNS) {
+    for (const match of source.matchAll(pattern)) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > 0 && n <= 25) values.push(n);
+    }
+  }
+
   return values.length ? Math.min(...values) : null;
 }
 
