@@ -1,0 +1,347 @@
+/**
+ * Tracker dashboard -- reads the Applications sheet and summarises it.
+ *
+ * Carried over from the JobFill extension tracker: the table, the search +
+ * status filter, and CSV export. Added on top: KPI tiles, status tiles, a
+ * per-month bar chart and ranked breakdowns of job type and location.
+ *
+ * Every chart here is a single series, so each uses one hue and no legend --
+ * the heading names it. Status is the one multi-colour element and is rendered
+ * as separate labelled tiles rather than a colour-coded series, because Offer
+ * (green) and Rejected (red) sit at CVD dE 4.1: colour alone cannot separate
+ * them, so the label does the work and colour only reinforces.
+ */
+
+import { normaliseLocation } from "./locations.js";
+
+const $ = (id) => document.getElementById(id);
+
+const STATUS_ORDER = ["Applied", "Interview", "Offer", "Rejected"];
+const STATUS_TONE = {
+  Applied: "var(--status-applied)",
+  Interview: "var(--status-interview)",
+  Offer: "var(--status-offer)",
+  Rejected: "var(--status-rejected)",
+  Other: "var(--status-other)"
+};
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+let rows = [];
+
+init();
+
+async function init() {
+  try {
+    const res = await fetch("./api/applications");
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || `Request failed (${res.status})`);
+    rows = Array.isArray(data.rows) ? data.rows : [];
+  } catch (err) {
+    $("loading").classList.add("is-hidden");
+    const box = $("error");
+    box.textContent = `Could not load the sheet: ${err.message}`;
+    box.classList.remove("is-hidden");
+    return;
+  }
+
+  $("loading").classList.add("is-hidden");
+  $("content").classList.remove("is-hidden");
+
+  renderKpis();
+  renderStatus();
+  renderMonths();
+  renderRanked("job-types", countBy(rows, (r) => text(r.jobType) || "Not stated"));
+  renderRanked("locations", countBy(rows, (r) => normaliseLocation(r.location).label));
+  setupTable();
+}
+
+/* ------------------------------------------------------------- metrics */
+
+function renderKpis() {
+  const total = rows.length;
+  const now = new Date();
+  const thisMonth = rows.filter((r) => monthKey(appliedAt(r)) === monthKey(now)).length;
+
+  const counts = statusCounts();
+  const closed = counts.Rejected || 0;
+  const advanced = (counts.Interview || 0) + (counts.Offer || 0);
+  const active = total - closed;
+
+  const tiles = [
+    { value: total, label: "Applications", note: total ? `since ${firstMonthLabel()}` : "" },
+    { value: thisMonth, label: "This month", note: `${MONTHS[now.getMonth()]} ${now.getFullYear()}` },
+    { value: active, label: "Still open", note: `${closed} closed out` },
+    {
+      value: total ? `${Math.round((advanced / total) * 100)}%` : "--",
+      label: "Response rate",
+      note: `${advanced} reached interview or offer`
+    }
+  ];
+
+  $("kpis").innerHTML = tiles
+    .map(
+      (t) => `<div class="kpi">
+        <div class="kpi-value">${esc(t.value)}</div>
+        <div class="kpi-label">${esc(t.label)}</div>
+        ${t.note ? `<div class="kpi-note">${esc(t.note)}</div>` : ""}
+      </div>`
+    )
+    .join("");
+}
+
+function renderStatus() {
+  const counts = statusCounts();
+  const total = rows.length || 1;
+  const present = [...STATUS_ORDER, "Other"].filter((s) => counts[s]);
+
+  $("status-tiles").innerHTML = present
+    .map((status) => {
+      const n = counts[status];
+      return `<div class="status-tile" style="--tone:${STATUS_TONE[status]}">
+        <div class="n">${n}</div>
+        <div class="s"><span class="dot"></span>${esc(status)}</div>
+        <div class="pct">${Math.round((n / total) * 100)}% of all</div>
+      </div>`;
+    })
+    .join("");
+}
+
+function renderMonths() {
+  const dated = rows.map(appliedAt).filter(Boolean).sort((a, b) => a - b);
+  const host = $("months");
+
+  if (!dated.length) {
+    host.innerHTML = `<p class="muted">No dated applications yet.</p>`;
+    return;
+  }
+
+  // A continuous axis: months with zero applications still get a slot, or the
+  // shape of the trend would lie.
+  const keys = monthSpan(dated[0], dated[dated.length - 1]);
+  const counts = countBy(rows, (r) => monthKey(appliedAt(r)));
+  const peak = Math.max(...keys.map((k) => counts[k] || 0), 1);
+
+  host.innerHTML = keys
+    .map((key) => {
+      const n = counts[key] || 0;
+      const [year, month] = key.split("-");
+      const pct = Math.round((n / peak) * 100);
+      return `<div class="month" data-tip="${esc(`${MONTHS[+month - 1]} ${year}: ${n} application${n === 1 ? "" : "s"}`)}">
+        <span class="n">${n || ""}</span>
+        <span class="bar${n ? "" : " zero"}" style="height:${n ? Math.max(pct, 3) : 2}%"></span>
+        <span class="m">${MONTHS[+month - 1]}</span>
+        <span class="y">${year.slice(2)}</span>
+      </div>`;
+    })
+    .join("");
+
+  attachTips(host.querySelectorAll(".month"));
+}
+
+function renderRanked(id, counts) {
+  const host = $(id);
+  const entries = Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+  if (!entries.length) {
+    host.innerHTML = `<p class="muted">Nothing to show yet.</p>`;
+    return;
+  }
+
+  const top = entries.slice(0, 8);
+  const rest = entries.slice(8);
+  if (rest.length) {
+    // A ninth hue is never generated -- the tail folds into one bucket.
+    top.push([`Other (${rest.length})`, rest.reduce((sum, [, n]) => sum + n, 0)]);
+  }
+
+  const peak = Math.max(...top.map(([, n]) => n), 1);
+  const total = rows.length || 1;
+
+  host.innerHTML = top
+    .map(
+      ([key, n]) => `<div class="rank-row" data-tip="${esc(`${key}: ${n} of ${rows.length} (${Math.round((n / total) * 100)}%)`)}">
+        <span class="k" title="${esc(key)}">${esc(key)}</span>
+        <span class="track"><span class="fill" style="width:${Math.max((n / peak) * 100, 2)}%"></span></span>
+        <span class="v">${n}</span>
+      </div>`
+    )
+    .join("");
+
+  attachTips(host.querySelectorAll(".rank-row"));
+}
+
+/* --------------------------------------------------------------- table */
+
+function setupTable() {
+  const select = $("status-filter");
+  const counts = statusCounts();
+  for (const status of [...STATUS_ORDER, "Other"]) {
+    if (!counts[status]) continue;
+    const option = document.createElement("option");
+    option.value = status;
+    option.textContent = `${status} (${counts[status]})`;
+    select.appendChild(option);
+  }
+
+  $("search").addEventListener("input", renderRows);
+  select.addEventListener("change", renderRows);
+  $("export").addEventListener("click", () => exportCsv(visibleRows()));
+
+  renderRows();
+}
+
+function visibleRows() {
+  const term = $("search").value.trim().toLowerCase();
+  const status = $("status-filter").value;
+
+  return rows.filter((r) => {
+    if (status && statusOf(r) !== status) return false;
+    if (!term) return true;
+    // The normalised label is included so searching for what the table
+    // actually displays ("Massachusetts") matches rows written as "Boston".
+    return [r.company, r.title, r.location, normaliseLocation(r.location).label, r.notes, r.platform]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase()
+      .includes(term);
+  });
+}
+
+function renderRows() {
+  const visible = visibleRows().sort((a, b) => (appliedAt(b) || 0) - (appliedAt(a) || 0));
+  $("row-count").textContent = visible.length;
+  $("no-match").classList.toggle("is-hidden", visible.length > 0);
+
+  $("rows").innerHTML = visible
+    .map((r) => {
+      const status = statusOf(r);
+      const fit = fitScore(r);
+      const link = text(r.resume)
+        ? `<a href="${esc(r.resume)}" target="_blank" rel="noreferrer">PDF</a>`
+        : "&mdash;";
+      const title = text(r.url)
+        ? `<a href="${esc(r.url)}" target="_blank" rel="noreferrer">${esc(r.title || "View")}</a>`
+        : esc(r.title || "&mdash;");
+
+      return `<tr>
+        <td class="company">${esc(r.company || "—")}</td>
+        <td>${title}</td>
+        <td>${esc(normaliseLocation(r.location).label)}</td>
+        <td class="numeric">${esc(shortDate(appliedAt(r)))}</td>
+        <td><span class="pill" style="--tone:${STATUS_TONE[status]}"><span class="dot"></span>${esc(status)}</span></td>
+        <td class="numeric">${fit === null ? "&mdash;" : fit}</td>
+        <td>${link}</td>
+      </tr>`;
+    })
+    .join("");
+}
+
+function exportCsv(list) {
+  const headers = ["Company", "Title", "Location", "Applied", "Status", "Fit", "Platform", "Job URL", "Resume", "Notes"];
+  const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = list.map((r) =>
+    [
+      r.company, r.title, normaliseLocation(r.location).label, shortDate(appliedAt(r)),
+      statusOf(r), fitScore(r) ?? "", r.platform, r.url, r.resume, r.notes
+    ].map(cell).join(",")
+  );
+
+  const blob = new Blob([[headers.map(cell).join(","), ...lines].join("\r\n")], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `applications-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/* ------------------------------------------------------------- helpers */
+
+function statusCounts() {
+  return countBy(rows, statusOf);
+}
+
+function statusOf(row) {
+  const value = text(row.status);
+  return STATUS_ORDER.find((s) => s.toLowerCase() === value.toLowerCase()) || "Other";
+}
+
+/** The Apply button writes "Fit 81/100 - rationale" into notes. */
+function fitScore(row) {
+  const match = String(row.notes ?? "").match(/Fit\s+(\d{1,3})\s*\/\s*100/i);
+  return match ? Number(match[1]) : null;
+}
+
+function appliedAt(row) {
+  const raw = text(row.appliedDate) || text(row.statusUpdatedAt);
+  if (!raw) return null;
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function monthKey(date) {
+  if (!date) return "";
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+function monthSpan(from, to) {
+  const keys = [];
+  const cursor = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), 1));
+  const end = new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), 1));
+
+  while (cursor <= end && keys.length < 60) {
+    keys.push(monthKey(cursor));
+    cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+  }
+  return keys;
+}
+
+function firstMonthLabel() {
+  const dated = rows.map(appliedAt).filter(Boolean).sort((a, b) => a - b);
+  if (!dated.length) return "";
+  return `${MONTHS[dated[0].getUTCMonth()]} ${dated[0].getUTCFullYear()}`;
+}
+
+function shortDate(date) {
+  if (!date) return "—";
+  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${String(date.getUTCFullYear()).slice(2)}`;
+}
+
+function countBy(list, keyOf) {
+  const out = {};
+  for (const item of list) {
+    const key = keyOf(item);
+    if (!key) continue;
+    out[key] = (out[key] || 0) + 1;
+  }
+  return out;
+}
+
+/** Hover layer: an HTML chart is interactive, so every mark gets a tooltip. */
+function attachTips(nodes) {
+  const tip = $("tip");
+
+  for (const node of nodes) {
+    node.addEventListener("mouseenter", () => {
+      tip.textContent = node.dataset.tip || "";
+      tip.classList.remove("is-hidden");
+    });
+    node.addEventListener("mousemove", (event) => {
+      tip.style.left = `${Math.min(event.clientX + 12, window.innerWidth - 230)}px`;
+      tip.style.top = `${event.clientY + 14}px`;
+    });
+    node.addEventListener("mouseleave", () => tip.classList.add("is-hidden"));
+  }
+}
+
+function text(value) {
+  return String(value ?? "").trim();
+}
+
+const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ESCAPES[ch]);
+}

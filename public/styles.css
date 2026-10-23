@@ -39,6 +39,13 @@ body {
 }
 .topbar h1 { font-size: 1.15rem; font-weight: 600; letter-spacing: 0.3px; }
 .tagline { color: var(--gray-500); font-size: 0.8rem; }
+.topbar-link {
+  margin-left: auto;
+  color: var(--gold);
+  text-decoration: none;
+  font-size: 0.85rem;
+}
+.topbar-link:hover { text-decoration: underline; }
 
 /* Cards */
 .card {
@@ -303,5 +310,6 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 @media (max-width: 620px) {
   .topbar .wrap { gap: 8px; }
   .tagline { flex-basis: 100%; }
+  .topbar-link { margin-left: 0; flex-basis: 100%; }
   .card { padding: 18px 16px; }
 }

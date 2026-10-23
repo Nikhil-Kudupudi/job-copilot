@@ -1,0 +1,42 @@
+/**
+ * Read the Applications sheet for the dashboard.
+ *
+ * Server-side like /api/apply, for the same two reasons: APPS_SCRIPT_URL never
+ * reaches the browser, and Apps Script handles browser CORS preflight badly.
+ */
+
+import { json, fail } from "../../src/http.js";
+
+export async function onRequestGet({ env }) {
+  try {
+    if (!env.APPS_SCRIPT_URL) {
+      return json({ error: "APPS_SCRIPT_URL is not configured." }, 500);
+    }
+
+    const res = await fetch(env.APPS_SCRIPT_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "list" })
+    });
+
+    const text = await res.text();
+    let payload;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      return json(
+        { error: "Apps Script did not return JSON", raw: text.slice(0, 300) },
+        502
+      );
+    }
+
+    if (!res.ok || payload.ok === false) {
+      return json({ error: payload.error || `Apps Script responded ${res.status}` }, 502);
+    }
+
+    const rows = Array.isArray(payload.rows) ? payload.rows : [];
+    return json({ rows, count: rows.length });
+  } catch (err) {
+    return fail(err);
+  }
+}
