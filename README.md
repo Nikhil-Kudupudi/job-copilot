@@ -200,6 +200,35 @@ curl -H "x-goog-api-key: $KEY" https://generativelanguage.googleapis.com/v1beta/
 
 Reorder `MODEL_FALLBACKS` as capacity shifts.
 
+## The dashboard
+
+`/dashboard` reads the same sheet back through `GET /api/applications` (server-side, so the
+`/exec` URL stays out of the browser) and summarises it. The table, search, status filter and
+CSV export are carried over from the JobFill extension's tracker; the KPI tiles, per-month chart
+and ranked breakdowns are new.
+
+**Locations are grouped, not counted verbatim** (`public/locations.js`), or near-duplicates
+fragment the ranking:
+
+| Written as | Counted as |
+| --- | --- |
+| `Boston` · `Boston, MA` · `Cambridge, MA` · `Wakefield, MA` · `Massachusetts` | **Massachusetts** |
+| `Remote` · `Remote - US` · `Work from home` | **Remote (US)** |
+| `Toronto, ON` · `London, UK` | **Toronto** / **London** (non-US keeps the city) |
+
+A state wins over "remote" when both appear, since `Remote - Boston, MA` is a state-based role.
+On the real sheet this collapses four spellings into one bucket of 8.
+
+**Why status is tiles, not a pie or stacked bar.** Offer (`#0ca30c`) and Rejected (`#d03b3b`)
+measure a CVD ΔE of **4.1** — for a deuteranope they are the same colour. Reordering the palette
+passes the check but destroys the Applied → Interview → Offer → Rejected reading order. So status
+renders as separate tiles where the label carries the meaning and colour only reinforces it.
+Every other chart is a single series, so each uses one hue and no legend; the heading names it.
+
+> Watch the shared stylesheet: `styles.css` defines `.num` as the wizard's circular step badge.
+> A `<td class="num">` in the dashboard silently inherited a 20px charcoal disc. Table cells use
+> `.numeric`.
+
 ## The tracker contract
 
 `/api/apply` POSTs to your **existing** Apps Script web app &mdash; no script changes needed. It uses

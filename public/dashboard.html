@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Job Copilot &middot; Tracker</title>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./dashboard.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <span class="logo">NK</span>
+      <h1>Tracker</h1>
+      <span class="tagline">everything logged from the Apply button</span>
+      <a class="topbar-link" href="./index.html">&larr; New application</a>
+    </div>
+  </header>
+
+  <main class="wrap" id="main">
+    <p class="loading" id="loading">Loading applications from your sheet&hellip;</p>
+    <p class="flag flag--block is-hidden" id="error"></p>
+
+    <div id="content" class="is-hidden">
+      <!-- Headline numbers -->
+      <section class="kpis" id="kpis"></section>
+
+      <!-- Status: separate labelled tiles rather than one colour-coded series,
+           so no two colours ever have to be told apart to read it. -->
+      <section class="card">
+        <h2>Status</h2>
+        <div class="status-tiles" id="status-tiles"></div>
+      </section>
+
+      <section class="card">
+        <h2>Applications per month</h2>
+        <div class="chart-months" id="months"></div>
+      </section>
+
+      <div class="grid-2">
+        <section class="card">
+          <h2>Job type</h2>
+          <div class="ranked" id="job-types"></div>
+        </section>
+
+        <section class="card">
+          <h2>Top locations</h2>
+          <p class="sub">Grouped by state; remote roles with no state shown as Remote&nbsp;(US)</p>
+          <div class="ranked" id="locations"></div>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="table-head">
+          <h2>All applications <span class="count" id="row-count">0</span></h2>
+          <button id="export" class="ghost">Export CSV</button>
+        </div>
+        <div class="filters">
+          <input type="search" id="search" placeholder="Search company, title, location or notes&hellip;">
+          <select id="status-filter">
+            <option value="">All statuses</option>
+          </select>
+        </div>
+        <div class="table-scroll">
+          <table id="table">
+            <thead>
+              <tr>
+                <th>Company</th>
+                <th>Title</th>
+                <th>Location</th>
+                <th>Applied</th>
+                <th>Status</th>
+                <th>Fit</th>
+                <th>Resume</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <p class="muted is-hidden" id="no-match">No applications match that filter.</p>
+      </section>
+    </div>
+  </main>
+
+  <div class="viz-tip is-hidden" id="tip" role="tooltip"></div>
+
+  <script type="module" src="./dashboard.js"></script>
+</body>
+</html>
