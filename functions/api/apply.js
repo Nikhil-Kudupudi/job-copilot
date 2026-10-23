@@ -57,6 +57,9 @@ export async function onRequestPost({ request, env }) {
       title: analysis.title || "",
       location: analysis.location || "",
       jobType: analysis.jobType || "",
+      // Written even before the Apps Script HEADERS lists it -- upsertRows_
+      // only writes keys it knows, so an unknown key is ignored, not an error.
+      arrangement: analysis.arrangement || "",
       experience: analysis.experience || "",
       platform: derivePlatform(jobUrl),
       url: jobUrl,
