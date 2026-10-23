@@ -20,7 +20,9 @@ Report what the posting actually says, never what it implies and never anything 
 
 Keep "skills" to the concrete technologies and tools the posting names. Keep "requirements" to the hard, stated requirements, each in its shortest useful form.
 
-"jobType" and "arrangement" are two separate dimensions and must never be mixed. "jobType" takes an employment type (Full-time, Part-time, Contract, Internship); "arrangement" takes where the work happens (On site, Hybrid, Remote). A posting saying "Full-time, hybrid in Boston" sets jobType to Full-time and arrangement to Hybrid. A posting that states only one leaves the other "Unknown".`;
+"jobType" and "arrangement" are two separate dimensions and must never be mixed. "jobType" takes an employment type (Full-time, Part-time, Contract, Internship); "arrangement" takes where the work happens (On site, Hybrid, Remote). A posting saying "Full-time, hybrid in Boston" sets jobType to Full-time and arrangement to Hybrid. A posting that states only one leaves the other "Unknown".
+
+When a posting is an internship or co-op, jobType is "Internship" even if it also describes full-time hours -- "a full-time internship running 40 hours per week" is an Internship, not Full-time.`;
 
 export async function onRequestPost({ request, env }) {
   try {
