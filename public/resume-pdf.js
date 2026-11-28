@@ -26,12 +26,12 @@ const BODY_MIN = 9.5; // hard floor -- never render smaller than this
 const BODY_STEP = 0.25;
 
 export function buildResumePdf(profile, model, options = {}) {
-  const headline = options.headline || profile.headline || "";
+  const location = options.location || profile.contacts?.location || "";
   const limit = PAGE.h - MARGIN.bottom;
   const doc = new jsPDF({ unit: "pt", format: "letter", compress: true });
 
   const fits = (content, body, bonus = 0) =>
-    layout(doc, profile, content, headline, config(body, bonus), false) <= limit;
+    layout(doc, profile, content, location, config(body, bonus), false) <= limit;
 
   const options_ = variants(model);
   let chosen = null;
@@ -56,20 +56,20 @@ export function buildResumePdf(profile, model, options = {}) {
   }
 
   // Turn leftover height into inter-section breathing room.
-  const used = layout(doc, profile, chosen.content, headline, config(chosen.body), false);
+  const used = layout(doc, profile, chosen.content, location, config(chosen.body), false);
   const sections = countSections(chosen.content);
   const slack = Math.max(0, limit - used);
   const bonus = sections ? Math.min(slack / sections, chosen.body * 1.1) : 0;
 
   const cfg = config(chosen.body, bonus);
-  layout(doc, profile, chosen.content, headline, cfg, true);
+  layout(doc, profile, chosen.content, location, cfg, true);
   doc.setProperties({ title: `${profile.name} - Resume`, author: profile.name });
 
   return {
     blob: doc.output("blob"),
     pages: doc.getNumberOfPages(),
     bodySize: Number(chosen.body.toFixed(2)),
-    fill: Number((layout(doc, profile, chosen.content, headline, cfg, false) / limit).toFixed(3))
+    fill: Number((layout(doc, profile, chosen.content, location, cfg, false) / limit).toFixed(3))
   };
 }
 
@@ -110,7 +110,6 @@ function config(body, gapBonus = 0) {
   return {
     body,
     name: body * 1.72,
-    headline: body * 0.98,
     contact: body * 0.86,
     section: body * 1.02,
     entry: body * 1.0,
@@ -121,28 +120,23 @@ function config(body, gapBonus = 0) {
   };
 }
 
-function layout(doc, profile, content, headline, cfg, paint) {
+function layout(doc, profile, content, location, cfg, paint) {
   const left = MARGIN.x;
   const right = PAGE.w - MARGIN.x;
   const width = right - left;
   const center = PAGE.w / 2;
   let y = MARGIN.top;
 
-  // Primacy: the name and the target-role headline are the anchor.
+  // The name, then straight to contact. Harvard's sample header is a name
+  // and one contact line; a role-plus-skills tagline restates the SKILLS block
+  // four lines below it and costs two lines of a page fighting for room.
   font(doc, cfg.name, "bold");
   if (paint) doc.text(profile.name.toUpperCase(), center, y, { align: "center" });
   y += cfg.name * 0.95;
 
-  if (headline) {
-    font(doc, cfg.headline, "bold");
-    const lines = doc.splitTextToSize(headline, width);
-    if (paint) doc.text(lines, center, y, { align: "center" });
-    y += lines.length * cfg.headline * 1.3;
-  }
-
   const c = profile.contacts || {};
   font(doc, cfg.contact, "normal");
-  const row1 = [c.location, c.email, c.phone].filter(Boolean).join("  |  ");
+  const row1 = [location, c.email, c.phone].filter(Boolean).join("  |  ");
   if (row1) {
     if (paint) doc.text(row1, center, y, { align: "center" });
     y += cfg.contact * 1.3;
