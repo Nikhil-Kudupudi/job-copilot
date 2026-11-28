@@ -13,9 +13,13 @@
 
 var SHEET_NAME = 'Applications';
 
-var HEADERS = ['id', 'company', 'title', 'location', 'jobType', 'experience',
-               'skills', 'platform', 'url', 'resume', 'status', 'appliedDate',
-               'statusUpdatedAt', 'notes'];
+// Additive only. upsertRows_ builds a full-width row and writes every index
+// named here, so a column that leaves this array is not merely ignored -- it is
+// overwritten with '' on every upsert, including every status change from the
+// dashboard. Removing a name here destroys that column's data.
+var HEADERS = ['id', 'company', 'title', 'location', 'jobType', 'arrangement',
+               'experience', 'skills', 'platform', 'url', 'resume', 'status',
+               'appliedDate', 'statusUpdatedAt', 'notes'];
 
 /* ─────────────────────────── sheet access ─────────────────────────── */
 
