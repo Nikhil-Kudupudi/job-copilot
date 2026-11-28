@@ -10,12 +10,17 @@
  * generator the primary author. Pointing at a line and letting you decide is
  * the tool doing its job.
  *
- * Server-side: functions/api/tailor.js already holds the content, and
- * compromise is ~250 KB that has no business in a page whose job is to render
- * a PDF.
+ * Runs in the browser, and `nlp` is passed in rather than imported.
+ *
+ * It cannot live in functions/: Pages builds this repo with no build command,
+ * so it never installs node_modules and an npm import there fails the deploy
+ * outright. The browser side already loads jsPDF and docx from esm.sh, so
+ * compromise loads the same way -- see public/app.js.
+ *
+ * Injecting it rather than importing esm.sh here keeps the module testable:
+ * vitest passes the installed devDependency, the page passes the CDN copy, and
+ * both exercise the same code.
  */
-
-import nlp from "compromise";
 
 /**
  * Experience bullets and project lines only.
@@ -61,7 +66,7 @@ function collect(content) {
  * Every bullet here opens with a verb by construction, so asserting that is
  * safe, and it is what makes Built / Building / builds one lemma.
  */
-function openingVerb(text) {
+function openingVerb(text, nlp) {
   const first = String(text).trim().split(/\s+/)[0];
   if (!first) return null;
 
@@ -70,11 +75,11 @@ function openingVerb(text) {
   return doc.verbs().toInfinitive().text().trim().toLowerCase() || first.toLowerCase();
 }
 
-function verbRepeats(bullets) {
+function verbRepeats(bullets, nlp) {
   const seen = new Map();
 
   for (const bullet of bullets) {
-    const verb = openingVerb(bullet.text);
+    const verb = openingVerb(bullet.text, nlp);
     if (!verb) continue;
     if (!seen.has(verb)) seen.set(verb, []);
     seen.get(verb).push(bullet.where);
@@ -106,8 +111,8 @@ function verbRepeats(bullets) {
  */
 const IGNORED_WORD_NUMBERS = new Set(["zero"]);
 
-function spelledNumbers(text) {
-  return nlp(text)
+function spelledNumbersWith(nlp) {
+  return (text) => nlp(text)
     .match("#TextValue")
     .out("array")
     .map((word) => word.trim())
@@ -117,9 +122,10 @@ function spelledNumbers(text) {
     .filter((word) => !IGNORED_WORD_NUMBERS.has(word.toLowerCase().replace(/[^a-z]/g, "")));
 }
 
-const digitNumbers = (text) => nlp(text).match("#NumericValue").out("array");
+function numeralStyle(bullets, nlp) {
+  const spelledNumbers = spelledNumbersWith(nlp);
+  const digitNumbers = (text) => nlp(text).match("#NumericValue").out("array");
 
-function numeralStyle(bullets) {
   const spelled = bullets
     .map((bullet) => ({ ...bullet, words: spelledNumbers(bullet.text) }))
     .filter((bullet) => bullet.words.length);
@@ -139,10 +145,11 @@ function numeralStyle(bullets) {
 
 /**
  * @param {object} content the tailored resume content
+ * @param {Function} nlp     compromise, from esm.sh in the page or node_modules in tests
  * @returns {{kind: string, message: string, where: string}[]}
  */
-export function checkBullets(content) {
+export function checkBullets(content, nlp) {
   const bullets = collect(content);
-  if (bullets.length < 2) return [];
-  return [...verbRepeats(bullets), ...numeralStyle(bullets)];
+  if (bullets.length < 2 || typeof nlp !== "function") return [];
+  return [...verbRepeats(bullets, nlp), ...numeralStyle(bullets, nlp)];
 }

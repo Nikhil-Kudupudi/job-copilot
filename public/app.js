@@ -6,6 +6,8 @@
  */
 
 import { clampTailored } from "./budget.js";
+import nlp from "https://esm.sh/compromise@14.21.0";
+import { checkBullets } from "./writing.js";
 import { resumeLocation } from "./location.js";
 import { emphasizeHtml } from "./emphasis.js";
 import { buildResumePdf } from "./resume-pdf.js";
@@ -84,13 +86,17 @@ function onGenerate() {
   renderWarnings();
 
   return withBusy($("generate"), "Writing resume…", async () => {
-    const { content: tailored, warnings = [] } = await api("/api/tailor", {
-      jd,
-      analysis: state.analysis
-    });
+    const tailored = await api("/api/tailor", { jd, analysis: state.analysis });
 
     state.model = clampTailored(tailored, state.profile);
-    state.warnings = warnings;
+
+    // Advisory only -- a check must never cost you a resume the model was
+    // already paid to write.
+    try {
+      state.warnings = checkBullets(state.model, nlp);
+    } catch {
+      state.warnings = [];
+    }
     state.contactLocation = resumeLocation(
       state.profile?.contacts?.location,
       state.analysis?.location
