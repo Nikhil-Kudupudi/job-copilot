@@ -6,6 +6,7 @@
  */
 
 import { clampTailored } from "./budget.js";
+import { resumeLocation } from "./location.js";
 import { emphasizeHtml } from "./emphasis.js";
 import { buildResumePdf } from "./resume-pdf.js";
 import { buildResumeDocx } from "./resume-docx.js";
@@ -16,7 +17,8 @@ const state = {
   profile: null,
   analysis: null,
   model: null, // clamped, render-ready resume content
-  headline: "",
+  contactLocation: "",
+  warnings: [],
   resumeId: null,
   pdfBlob: null,
   docxBlob: null
@@ -79,14 +81,21 @@ function onGenerate() {
   }
 
   return withBusy($("generate"), "Writing resume…", async () => {
-    const tailored = await api("/api/tailor", { jd, analysis: state.analysis });
+    const { content: tailored, warnings = [] } = await api("/api/tailor", {
+      jd,
+      analysis: state.analysis
+    });
 
     state.model = clampTailored(tailored, state.profile);
-    state.headline = buildHeadline();
+    state.warnings = warnings;
+    state.contactLocation = resumeLocation(
+      state.profile?.contacts?.location,
+      state.analysis?.location
+    );
     state.resumeId = crypto.randomUUID();
     state.docxBlob = null;
 
-    const pdf = buildResumePdf(state.profile, state.model, { headline: state.headline });
+    const pdf = buildResumePdf(state.profile, state.model, { location: state.contactLocation });
     state.pdfBlob = pdf.blob;
 
     renderPreview(state.model, pdf.bodySize);
@@ -98,13 +107,9 @@ function onGenerate() {
     } else {
       hint("resume-hint", `One page at ${pdf.bodySize}pt, ${Math.round(pdf.fill * 100)}% filled.`, "ok");
     }
-  }, "analysis-hint");
-}
 
-function buildHeadline() {
-  const role = state.analysis?.title || state.profile?.headline || "";
-  const top = (state.model?.skills?.[0]?.items || []).slice(0, 6).join(" · ");
-  return [role, top].filter(Boolean).join("  |  ");
+    renderWarnings();
+  }, "analysis-hint");
 }
 
 /* ---------------------------------------------------------------- step 3 */
@@ -154,7 +159,7 @@ function onApply() {
 async function ensureDocx() {
   if (!state.docxBlob && state.model) {
     state.docxBlob = (
-      await buildResumeDocx(state.profile, state.model, { headline: state.headline })
+      await buildResumeDocx(state.profile, state.model, { location: state.contactLocation })
     ).blob;
   }
   return state.docxBlob;
@@ -285,9 +290,8 @@ function renderPreview(m, bodySize) {
   const out = [];
 
   out.push(`<div class="r-name">${esc(p.name.toUpperCase())}</div>`);
-  if (state.headline) out.push(`<div class="r-headline">${esc(state.headline)}</div>`);
 
-  const row1 = [c.location, c.email, c.phone].filter(Boolean).join("  |  ");
+  const row1 = [state.contactLocation || c.location, c.email, c.phone].filter(Boolean).join("  |  ");
   if (row1) out.push(`<div class="r-contact">${esc(row1)}</div>`);
 
   const row2 = [c.linkedin, c.github, c.portfolio].filter(Boolean).map(bare).join("  |  ");
@@ -392,6 +396,27 @@ function show(id) {
   const el = $(id);
   el.classList.remove("is-hidden");
   el.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+/**
+ * Harvard's two writing checks, shown beside the one-page hint.
+ *
+ * Warnings, never rewrites: generated text is a suggested edit, and you have
+ * to be able to speak to every line. Generation is never blocked, and the PDF
+ * bytes do not depend on whether one fired.
+ */
+function renderWarnings() {
+  let host = $("resume-warnings");
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "resume-warnings";
+    host.className = "resume-warnings";
+    $("resume-hint").after(host);
+  }
+
+  host.innerHTML = (state.warnings || [])
+    .map((w) => `<p class="hint warn"><b>${esc(w.where)}</b> &mdash; ${esc(w.message)}</p>`)
+    .join("");
 }
 
 function hint(id, message, tone = "") {
