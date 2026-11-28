@@ -100,6 +100,83 @@ describe("numeral consistency", () => {
   });
 });
 
+/**
+ * Cases from the branch review, run against this repo's own profile.json.
+ * Each one was a falsehood the check printed about the text.
+ */
+describe("regressions found in review", () => {
+  test("different opening verbs are not collapsed onto a shared later noun", () => {
+    // Shipped behaviour reported the lemma "rate" for BOTH of these, because
+    // .verbs().first() searched the whole sentence rather than its opening.
+    const found = checkBullets(
+      content([
+        "Reduced mismatch rates by 20% across pattern variations.",
+        "Improved match rates by 8% using probabilistic matching."
+      ])
+    );
+    expect(kinds(found)).not.toContain("verb-repeat");
+  });
+
+  test("never names a word the bullet does not open with", () => {
+    const found = checkBullets(
+      content([
+        "Reduced mismatch rates by 20%.",
+        "Reduced compute costs by 30%."
+      ])
+    );
+    const message = found.find((f) => f.kind === "verb-repeat").message;
+    expect(message).toMatch(/reduce/i);
+    expect(message).not.toMatch(/rate|cost/i);
+  });
+
+  test("catches a repeat compromise tags as a noun -- Cut, the house-style opener", () => {
+    const found = checkBullets(
+      content([
+        "Cut process turnaround from 2 weeks to 24 hours.",
+        "Cut compute costs versus a 128 GB instance."
+      ])
+    );
+    expect(kinds(found)).toContain("verb-repeat");
+    expect(found.find((f) => f.kind === "verb-repeat").message).toMatch(/cut/i);
+  });
+
+  test("catches a real repeat from profile.json that shipped code missed", () => {
+    const found = checkBullets(
+      content([
+        "Integrated API-based identity verification and third-party services.",
+        "Integrated government identity services and penny-drop bank validation."
+      ])
+    );
+    expect(kinds(found)).toContain("verb-repeat");
+    expect(found.find((f) => f.kind === "verb-repeat").message).toMatch(/integrate/i);
+  });
+
+  test.each([
+    ["a hyphenated compound", "Integrated identity verification and third-party services."],
+    ["another hyphenated compound", "Led a one-person rewrite of the claims feed."],
+    ["the word zero", "Migrated 20M+ records with zero downtime."]
+  ])("does not read %s as a spelled-out number", (_label, text) => {
+    const found = checkBullets(content([text, "Raised accuracy to 99.9% across 20M+ records."]));
+    expect(kinds(found)).not.toContain("numeral-style");
+  });
+
+  test("still catches a genuine spelled-out number", () => {
+    const found = checkBullets(
+      content(["Cut turnaround from two weeks to 24 hours.", "Raised accuracy to 99.9%."])
+    );
+    expect(kinds(found)).toContain("numeral-style");
+  });
+
+  test("a numeral finding names the bullet it came from, not just the word", () => {
+    const found = checkBullets(
+      content(["Cut turnaround from two weeks to 24 hours.", "Raised accuracy to 99.9%."])
+    );
+    const finding = found.find((f) => f.kind === "numeral-style");
+    expect(finding.message).toMatch(/two/);
+    expect(finding.message).toMatch(/turnaround/i);
+  });
+});
+
 describe("robustness", () => {
   test.each([null, undefined, {}, { experience: [] }])("returns [] for %p", (input) => {
     expect(checkBullets(input)).toEqual([]);

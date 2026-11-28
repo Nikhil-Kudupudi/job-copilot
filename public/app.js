@@ -80,6 +80,9 @@ function onGenerate() {
     return;
   }
 
+  state.warnings = [];
+  renderWarnings();
+
   return withBusy($("generate"), "Writing resume…", async () => {
     const { content: tailored, warnings = [] } = await api("/api/tailor", {
       jd,
@@ -152,7 +155,9 @@ function onApply() {
     toast(`Row ${verb} in your tracker.`, "ok");
     hint("resume-hint", `Logged: ${state.analysis.company} — ${state.analysis.title}`, "ok");
     // Left enabled on purpose: the sheet upserts on id, so clicking again
-    // updates this same row (e.g. after you change status) rather than adding one.
+    // updates this same row rather than adding one. /api/apply reads the row
+    // first and keeps its status and 30-day clock, so a re-click cannot revert
+    // what you set on the Tracker.
   }, "resume-hint");
 }
 

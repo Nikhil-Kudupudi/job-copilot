@@ -13,6 +13,28 @@ import { STATUSES } from "../../public/status.js";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
+/**
+ * The sheet's current row for this id, or null.
+ *
+ * Best-effort on purpose: if the read fails, the application still gets
+ * logged. Losing a status on a re-click is bad; losing the whole application
+ * because a read hiccuped is worse.
+ */
+async function readRow(env, id) {
+  try {
+    const res = await fetch(env.APPS_SCRIPT_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "list" })
+    });
+    const payload = JSON.parse(await res.text());
+    if (!payload || payload.ok === false || !Array.isArray(payload.rows)) return null;
+    return payload.rows.find((r) => String(r.id) === String(id)) || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function onRequestPost({ request, env }) {
   try {
     const {
@@ -73,10 +95,20 @@ export async function onRequestPost({ request, env }) {
         .join(" | ")
     };
 
+    // Apply stays enabled after logging, so clicking it again upserts this
+    // same id. Since the dashboard can now change a status, a blind rewrite
+    // would revert it, reset the 30-day clock, and blank any column this
+    // endpoint does not know about. Read the existing row first and keep the
+    // parts that are not ours to set.
+    const existing = await readRow(env, id);
+    const merged = existing
+      ? { ...existing, ...row, status: existing.status, statusUpdatedAt: existing.statusUpdatedAt }
+      : row;
+
     const res = await fetch(env.APPS_SCRIPT_URL, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: "upsert", rows: [row] })
+      body: JSON.stringify({ action: "upsert", rows: [merged] })
     });
 
     const text = await res.text();
@@ -88,12 +120,12 @@ export async function onRequestPost({ request, env }) {
     }
 
     if (!res.ok || sheet.ok === false) {
-      return json({ ok: false, error: sheet.error || `Apps Script responded ${res.status}`, row }, 502);
+      return json({ ok: false, error: sheet.error || `Apps Script responded ${res.status}`, row: merged }, 502);
     }
 
     return json({
       ok: true,
-      row,
+      row: merged,
       resumeLink: row.resume,
       appended: sheet.appended ?? 0,
       updated: sheet.updated ?? 0
