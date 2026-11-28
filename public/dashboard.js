@@ -7,28 +7,34 @@
  *
  * Every chart here is a single series, so each uses one hue and no legend --
  * the heading names it. Status is the one multi-colour element and is rendered
- * as separate labelled tiles rather than a colour-coded series, because Offer
- * (green) and Rejected (red) sit at CVD dE 4.1: colour alone cannot separate
- * them, so the label does the work and colour only reinforces.
+ * as separate labelled tiles rather than a colour-coded series, because
+ * Accepted (green) and Rejected (red) sit at CVD dE 4.1: colour alone cannot
+ * separate them, so the label does the work and colour only reinforces. The
+ * same reasoning is why the status dropdown shows its value as text.
  */
 
 import { normaliseLocation } from "./locations.js";
 import { classify, LABELS } from "./jobdims.js";
+import { STATUSES } from "./status.js";
+import { kpiCounts, statusCounts, statusOf } from "./metrics.js";
 
 const $ = (id) => document.getElementById(id);
 
-const STATUS_ORDER = ["Applied", "Interview", "Offer", "Rejected"];
 const STATUS_TONE = {
   Applied: "var(--status-applied)",
-  Interview: "var(--status-interview)",
-  Offer: "var(--status-offer)",
+  "In Progress": "var(--status-inprogress)",
   Rejected: "var(--status-rejected)",
-  Other: "var(--status-other)"
+  Accepted: "var(--status-accepted)",
+  "No Reply": "var(--status-noreply)"
 };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 let rows = [];
+let stale = [];
+
+/** Row ids with a write in flight, so one row cannot fire two at once. */
+const inFlight = new Set();
 
 init();
 
@@ -38,6 +44,7 @@ async function init() {
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || `Request failed (${res.status})`);
     rows = Array.isArray(data.rows) ? data.rows : [];
+    stale = Array.isArray(data.stale) ? data.stale : [];
   } catch (err) {
     $("loading").classList.add("is-hidden");
     const box = $("error");
@@ -56,6 +63,137 @@ async function init() {
   renderRanked("employment", countBy(rows, (r) => classify(r).employment));
   renderRanked("locations", countBy(rows, (r) => normaliseLocation(r.location).label));
   setupTable();
+
+  sweepStale();
+}
+
+/* ------------------------------------------------------- status writing */
+
+/**
+ * The status cell. A select rather than a pill, styled to read as one.
+ * `is-ready` is added after insertion so the native chrome never flashes.
+ */
+function statusSelect(row, status) {
+  const options = STATUSES.map(
+    (s) => `<option value="${esc(s)}"${s === status ? " selected" : ""}>${esc(s)}</option>`
+  ).join("");
+  return `<select class="status-select is-ready" data-id="${esc(row.id)}" aria-label="Status for ${esc(row.company || "this application")}">${options}</select>`;
+}
+
+/**
+ * One delegated listener on the tbody, not one per row: the table re-renders
+ * on every search keystroke, and per-row listeners would leak with it.
+ */
+function wireStatusEdits() {
+  $("rows").addEventListener("change", (event) => {
+    const select = event.target.closest(".status-select");
+    if (select) changeStatus(select);
+  });
+}
+
+async function changeStatus(select) {
+  const id = select.dataset.id;
+  if (inFlight.has(id)) return;
+
+  const row = rows.find((r) => String(r.id) === id);
+  const previous = statusOf(row);
+  const next = select.value;
+  if (next === previous) return;
+
+  const cell = select.closest(".status-cell");
+  inFlight.add(id);
+  select.disabled = true;
+  cell.classList.remove("is-failed");
+  cell.querySelector(".row-error")?.remove();
+
+  try {
+    const res = await fetch("./api/applications", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, status: next })
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || `Request failed (${res.status})`);
+
+    // Re-render from what the server wrote, never from the optimistic guess:
+    // the handler re-read the sheet, so its copy is the one that is true.
+    Object.assign(row, data.row);
+  } catch (err) {
+    // Snap back. A dropdown left showing Rejected after a failed write tells
+    // you the sheet says something it does not.
+    select.value = previous;
+    cell.classList.add("is-failed");
+    const note = document.createElement("span");
+    note.className = "row-error";
+    note.textContent = `Not saved: ${err.message}`;
+    cell.append(note);
+    return;
+  } finally {
+    inFlight.delete(id);
+    select.disabled = false;
+  }
+
+  renderKpis();
+  renderStatus();
+  renderRows();
+}
+
+/**
+ * The 30-day rule. The server already decided which rows qualify (GET returns
+ * `stale`), so this only writes and reports -- there is no second copy of the
+ * rule in the browser, and date-fns never loads here.
+ *
+ * preserveTimestamp keeps each row's existing statusUpdatedAt: bumping it
+ * would reset the idle clock and make a month-old application look fresh.
+ */
+async function sweepStale() {
+  if (!stale.length) return;
+
+  try {
+    const res = await fetch("./api/applications", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        updates: stale.map(({ id }) => ({ id, status: "No Reply", preserveTimestamp: true }))
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || `Request failed (${res.status})`);
+
+    for (const written of data.rows) {
+      const row = rows.find((r) => String(r.id) === String(written.id));
+      if (row) Object.assign(row, written);
+    }
+
+    const n = stale.length;
+    const names = stale
+      .map(({ id }) => rows.find((r) => String(r.id) === String(id))?.company)
+      .filter(Boolean);
+    note(`${n} application${n === 1 ? "" : "s"} idle over 30 days moved to No Reply${
+      names.length ? ` (${names.join(", ")})` : ""
+    }.`);
+
+    renderKpis();
+    renderStatus();
+    renderRows();
+  } catch (err) {
+    // Not fatal: the rows you fetched are still worth showing.
+    note(`Could not apply the 30-day rule: ${err.message}`);
+  } finally {
+    stale = [];
+  }
+}
+
+/** A quiet line under the table. The sweep must never be invisible. */
+function note(text) {
+  let host = $("sweep-note");
+  if (!host) {
+    host = document.createElement("p");
+    host.id = "sweep-note";
+    host.className = "sweep-note";
+    $("no-match").after(host);
+  }
+  host.textContent = text;
 }
 
 /* ------------------------------------------------------------- metrics */
@@ -65,19 +203,19 @@ function renderKpis() {
   const now = new Date();
   const thisMonth = rows.filter((r) => monthKey(appliedAt(r)) === monthKey(now)).length;
 
-  const counts = statusCounts();
-  const closed = counts.Rejected || 0;
-  const advanced = (counts.Interview || 0) + (counts.Offer || 0);
-  const active = total - closed;
+  // No Reply counts as closed out: it is the outcome of a month of silence,
+  // not an application still in play. Counting it as open would make "Still
+  // open" grow forever and leave the 30-day sweep unable to move the number.
+  const { open, closed, answered } = kpiCounts(rows);
 
   const tiles = [
     { value: total, label: "Applications", note: total ? `since ${firstMonthLabel()}` : "" },
     { value: thisMonth, label: "This month", note: `${MONTHS[now.getMonth()]} ${now.getFullYear()}` },
-    { value: active, label: "Still open", note: `${closed} closed out` },
+    { value: open, label: "Still open", note: `${closed} closed out` },
     {
-      value: total ? `${Math.round((advanced / total) * 100)}%` : "--",
+      value: total ? `${Math.round((answered / total) * 100)}%` : "--",
       label: "Response rate",
-      note: `${advanced} reached interview or offer`
+      note: `${answered} heard back`
     }
   ];
 
@@ -93,9 +231,9 @@ function renderKpis() {
 }
 
 function renderStatus() {
-  const counts = statusCounts();
+  const counts = statusCounts(rows);
   const total = rows.length || 1;
-  const present = [...STATUS_ORDER, "Other"].filter((s) => counts[s]);
+  const present = STATUSES.filter((s) => counts[s]);
 
   $("status-tiles").innerHTML = present
     .map((status) => {
@@ -184,8 +322,8 @@ function renderRanked(id, counts) {
 
 function setupTable() {
   const select = $("status-filter");
-  const counts = statusCounts();
-  for (const status of [...STATUS_ORDER, "Other"]) {
+  const counts = statusCounts(rows);
+  for (const status of STATUSES) {
     if (!counts[status]) continue;
     const option = document.createElement("option");
     option.value = status;
@@ -196,6 +334,7 @@ function setupTable() {
   $("search").addEventListener("input", renderRows);
   select.addEventListener("change", renderRows);
   $("export").addEventListener("click", () => exportCsv(visibleRows()));
+  wireStatusEdits();
 
   renderRows();
 }
@@ -239,7 +378,7 @@ function renderRows() {
         <td>${esc(normaliseLocation(r.location).label)}</td>
         <td>${esc(typeLabel(r))}</td>
         <td class="numeric">${esc(shortDate(appliedAt(r)))}</td>
-        <td><span class="pill" style="--tone:${STATUS_TONE[status]}"><span class="dot"></span>${esc(status)}</span></td>
+        <td><span class="status-cell" style="--tone:${STATUS_TONE[status]}">${statusSelect(r, status)}</span></td>
         <td class="numeric">${fit === null ? "&mdash;" : fit}</td>
         <td>${link}</td>
       </tr>`;
@@ -271,15 +410,6 @@ function exportCsv(list) {
 }
 
 /* ------------------------------------------------------------- helpers */
-
-function statusCounts() {
-  return countBy(rows, statusOf);
-}
-
-function statusOf(row) {
-  const value = text(row.status);
-  return STATUS_ORDER.find((s) => s.toLowerCase() === value.toLowerCase()) || "Other";
-}
 
 /** Both dimensions in one cell, dropping whichever is unknown. */
 function typeLabel(row) {
