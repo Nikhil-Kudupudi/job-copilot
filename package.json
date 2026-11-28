@@ -12,11 +12,8 @@
     "test:watch": "vitest"
   },
   "devDependencies": {
+    "compromise": "^14.21.0",
     "vitest": "^5.1.2",
     "wrangler": "^3.90.0"
-  },
-  "dependencies": {
-    "compromise": "^14.21.0",
-    "date-fns": "^4.4.0"
   }
 }

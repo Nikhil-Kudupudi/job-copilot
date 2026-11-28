@@ -5,13 +5,18 @@
  * Pure and server-side. `functions/api/applications.js` imports it; the browser
  * never does, which is what keeps date-fns out of the page.
  *
- * All date work goes through date-fns. Subtracting epoch milliseconds and
- * dividing by 86_400_000 is where the timezone and DST bugs live, and the
- * sheet's timestamps are whatever Apps Script and a human typing into a cell
- * happened to produce.
+ * Plain Date arithmetic, not a date library. Cloudflare Pages runs this repo
+ * with no build command, so it never installs node_modules -- it bundles
+ * functions/ straight from the checkout. An npm import here does not fail at
+ * runtime, it fails the deploy: "Could not resolve \"date-fns\"".
+ *
+ * Elapsed whole days, deliberately, rather than a calendar-day difference:
+ * "idle for more than 30 days" is a duration, and a calendar comparison would
+ * make the answer depend on the server's timezone.
  */
 
-import { differenceInCalendarDays, isValid, parseISO } from "date-fns";
+const DAY = 86_400_000;
+
 import { OPEN, isKnownStatus, normaliseStatus } from "../public/status.js";
 
 /** Days of silence before an open application is reported as No Reply. */
@@ -26,8 +31,8 @@ function idleSince(row) {
   for (const field of ["statusUpdatedAt", "appliedDate"]) {
     const value = row?.[field];
     if (!value) continue;
-    const parsed = parseISO(String(value));
-    if (isValid(parsed)) return parsed;
+    const parsed = Date.parse(String(value));
+    if (Number.isFinite(parsed)) return parsed;
   }
   return null;
 }
@@ -51,8 +56,8 @@ export function findStale(rows, now = new Date()) {
     if (!OPEN.has(from)) return [];
 
     const since = idleSince(row);
-    if (!since) return [];
-    if (differenceInCalendarDays(now, since) <= STALE_DAYS) return [];
+    if (since === null) return [];
+    if (Math.floor((now.getTime() - since) / DAY) <= STALE_DAYS) return [];
 
     return [{ id: row.id, from, to: "No Reply" }];
   });

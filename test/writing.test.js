@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { checkBullets } from "../src/writing.js";
+import nlp from "compromise";
+import { checkBullets as check } from "../public/writing.js";
+
+// The page passes the esm.sh copy; here it is the installed devDependency.
+// Same module, same code path.
+const checkBullets = (content) => check(content, nlp);
 
 const content = (bullets, projects = []) => ({
   summary: "Data Engineer with 2.5+ years building cloud-native ETL pipelines.",
