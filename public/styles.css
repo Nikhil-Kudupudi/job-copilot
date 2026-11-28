@@ -269,7 +269,6 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   text-align: center;
 }
 .paper .r-name { text-align: center; font-size: 1.72em; font-weight: 700; letter-spacing: 0.5px; line-height: 1.1; }
-.paper .r-headline { text-align: center; font-size: 0.98em; font-weight: 700; margin-top: 2px; }
 .paper .r-contact { text-align: center; font-size: 0.86em; margin-top: 3px; }
 .paper .r-section {
   font-size: 1.02em;
@@ -312,4 +311,14 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   .tagline { flex-basis: 100%; }
   .topbar-link { margin-left: 0; flex-basis: 100%; }
   .card { padding: 18px 16px; }
+}
+
+/* Harvard's writing checks: advisory, so they sit quietly beside the
+   one-page hint rather than competing with it. */
+.resume-warnings { margin-top: 4px; }
+.resume-warnings .hint.warn {
+  display: block;
+  color: #8a6400;
+  font-size: 0.78rem;
+  margin: 2px 0 0;
 }

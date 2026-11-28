@@ -3,6 +3,7 @@
 import { chat } from "../../src/model.js";
 import { tailorSchema } from "../../src/schema.js";
 import { json, fail } from "../../src/http.js";
+import { checkBullets } from "../../src/writing.js";
 import profile from "../../public/profile.json";
 
 const SYSTEM = `You are an expert resume writer producing a ONE-PAGE, ATS-friendly resume tailored to a specific job.
@@ -24,6 +25,7 @@ One page is a hard constraint. Stay inside this budget:
 
 Recruiters spend about 7.4 seconds on a first pass and scan in an F-pattern, so write for a glance, not a read:
 
+- DISTINCT VERBS. Every bullet across the whole resume must open with a DIFFERENT verb. Two bullets starting with the same verb -- or with two forms of it, like "Built" and "Building" -- read as one idea written twice. Present numbers as digits throughout, never spelled out in words.
 - ANCHORING. Whatever comes first in a bullet frames everything after it. Open with a strong past-tense verb and put the measured outcome in the FIRST clause, before the method, tool or context. Write "Raised address-match accuracy from 95% to 99.9% across 20M+ records using probabilistic matching", not "Used probabilistic matching to raise accuracy". Never bury a number behind a clause of setup.
 - PRIMACY within each role. Order bullets strongest-metric-first: the bullet with the biggest, most job-relevant number goes first, the weakest goes last.
 - PRIMACY of the document. The summary is the anchor for the whole resume, so it must carry the single most impressive number that is relevant to THIS job.
@@ -59,7 +61,9 @@ export async function onRequestPost({ request, env }) {
       ].filter(Boolean).join("\n")
     });
 
-    return json(tailored);
+    // Nested rather than spread at the top level: a reserved key that one day
+    // collides with a schema field is the worse failure.
+    return json({ content: tailored, warnings: checkBullets(tailored) });
   } catch (err) {
     return fail(err);
   }

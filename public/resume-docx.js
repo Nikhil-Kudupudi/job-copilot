@@ -29,10 +29,12 @@ const BODY = 21; // 10.5pt
 const RIGHT_TAB = convertInchesToTwip(7.5); // 8.5in page - 0.5in margins each side
 
 export async function buildResumeDocx(profile, model, options = {}) {
-  const headline = options.headline || profile.headline || "";
+  const location = options.location || profile.contacts?.location || "";
   const c = profile.contacts || {};
   const children = [];
 
+  // Name, then straight to contact -- no role/skills tagline. It restated the
+  // SKILLS block a few lines below and cost two lines of a one-page budget.
   children.push(
     new Paragraph({
       alignment: AlignmentType.CENTER,
@@ -41,17 +43,7 @@ export async function buildResumeDocx(profile, model, options = {}) {
     })
   );
 
-  if (headline) {
-    children.push(
-      new Paragraph({
-        alignment: AlignmentType.CENTER,
-        spacing: { after: 20 },
-        children: [run(headline, { bold: true, size: 21 })]
-      })
-    );
-  }
-
-  const row1 = [c.location, c.email, c.phone].filter(Boolean).join("  |  ");
+  const row1 = [location, c.email, c.phone].filter(Boolean).join("  |  ");
   if (row1) children.push(centered(row1));
 
   const row2 = [c.linkedin, c.github, c.portfolio].filter(Boolean).map(bare).join("  |  ");
