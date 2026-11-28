@@ -29,17 +29,24 @@ class HttpError extends Error {
  * explicit `ok: false`.
  */
 async function callAppsScript(env, body) {
-  const res = await fetch(env.APPS_SCRIPT_URL, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body)
-  });
-
-  const text = await res.text();
+  let res;
+  let text;
+  try {
+    res = await fetch(env.APPS_SCRIPT_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    text = await res.text();
+  } catch (err) {
+    // DNS, TLS, timeout, a truncated body: upstream trouble, not our bug.
+    throw new HttpError(502, { error: `Could not reach Apps Script: ${err.message}` });
+  }
 
   let payload;
   try {
     payload = JSON.parse(text);
+    if (!payload || typeof payload !== "object") throw new Error("not an object");
   } catch {
     throw new HttpError(502, {
       error: "Apps Script did not return JSON",
