@@ -20,11 +20,14 @@
   --viz-baseline: #c3c2b7;
   --viz-muted: #898781;
 
+  /* One hue per status, each paired with its text label -- Accepted (green)
+     and Rejected (red) are indistinguishable at CVD dE 4.1, so colour only
+     ever reinforces a word that is already there. */
   --status-applied: #2a78d6;
-  --status-interview: #fab219;
-  --status-offer: #0ca30c;
+  --status-inprogress: #fab219;
   --status-rejected: #d03b3b;
-  --status-other: #898781;
+  --status-accepted: #0ca30c;
+  --status-noreply: #898781;
 }
 
 
@@ -292,4 +295,77 @@ td a { color: var(--charcoal); }
 
 @media (max-width: 620px) {
   .filters { grid-template-columns: 1fr; }
+}
+
+/* ------------------------------------------------- editable status cell */
+
+/*
+ * Reads as the .pill it replaces: the tone drives the dot, the label stays as
+ * plain text, and the native select chrome is suppressed so a dropdown does
+ * not widen the column. The caret only appears on hover/focus, which keeps a
+ * dense table calm while still saying the cell is editable.
+ */
+.status-select {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  font-size: 0.72rem;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 2px 18px 2px 20px;
+  cursor: pointer;
+  white-space: nowrap;
+  background-image: linear-gradient(45deg, transparent 50%, var(--gray-500) 50%),
+                    linear-gradient(135deg, var(--gray-500) 50%, transparent 50%);
+  background-position: calc(100% - 9px) calc(50% + 1px), calc(100% - 5px) calc(50% + 1px);
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+  opacity: 0;
+}
+
+/* The dot, drawn in the padding so the select keeps one box. */
+.status-cell { position: relative; display: inline-block; }
+
+.status-cell::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--tone);
+  pointer-events: none;
+}
+
+/* Painted in by JS once options exist, so there is no flash of empty chrome. */
+.status-select.is-ready { opacity: 1; }
+
+.status-select:hover,
+.status-select:focus-visible {
+  border-color: var(--gray-300, #d9d6d0);
+  background-color: rgba(0, 0, 0, 0.02);
+  outline: none;
+}
+
+.status-select:disabled { cursor: progress; opacity: 0.55; }
+
+.status-cell.is-failed .status-select { border-color: var(--status-rejected); }
+
+.row-error {
+  display: block;
+  font-size: 0.68rem;
+  color: var(--status-rejected);
+  margin-top: 2px;
+  max-width: 180px;
+  white-space: normal;
+}
+
+.sweep-note {
+  font-size: 0.78rem;
+  color: var(--gray-500);
+  padding: 8px 0 0;
 }
