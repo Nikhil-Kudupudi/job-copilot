@@ -7,3 +7,4 @@ dist/
 
 # Local scratch: SDD ledger and task briefs.
 .superpowers/
+pyproject.toml
