@@ -3,7 +3,6 @@
 import { chat } from "../../src/model.js";
 import { tailorSchema } from "../../src/schema.js";
 import { json, fail } from "../../src/http.js";
-import { checkBullets } from "../../src/writing.js";
 import profile from "../../public/profile.json";
 
 const SYSTEM = `You are an expert resume writer producing a ONE-PAGE, ATS-friendly resume tailored to a specific job.
@@ -63,16 +62,7 @@ export async function onRequestPost({ request, env }) {
 
     // Nested rather than spread at the top level: a reserved key that one day
     // collides with a schema field is the worse failure.
-    // Advisory only -- never let a check throw away a resume the model was
-    // already paid to write.
-    let warnings = [];
-    try {
-      warnings = checkBullets(tailored);
-    } catch {
-      warnings = [];
-    }
-
-    return json({ content: tailored, warnings });
+    return json(tailored);
   } catch (err) {
     return fail(err);
   }
