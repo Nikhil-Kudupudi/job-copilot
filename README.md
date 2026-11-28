@@ -278,18 +278,25 @@ add `'fitScore'` to the `HEADERS` array in the Apps Script and send it in `row`.
 separate: **`jobType` means employment type only**, and a new **`arrangement`** column carries where
 the work happens.
 
-To store it, add one entry to the Apps Script's `HEADERS` array:
+`gas/Code.gs` already carries it:
 
 ```js
-var HEADERS = ['id', 'company', 'title', 'location', 'jobType', 'arrangement', 'experience',
-               'platform', 'url', 'resume', 'status', 'appliedDate',
-               'statusUpdatedAt', 'notes'];
+var HEADERS = ['id', 'company', 'title', 'location', 'jobType', 'arrangement',
+               'experience', 'skills', 'platform', 'url', 'resume', 'status',
+               'appliedDate', 'statusUpdatedAt', 'notes'];
 ```
 
 `headerIndex_` appends any header the sheet does not have yet and maps by name rather than
 position, so this is non-destructive and the order above does not need to match the sheet.
-Until you add it, `upsertRows_` simply ignores the key &mdash; `/api/apply` already sends it, so
-nothing breaks either way.
+Until the deployment catches up, `upsertRows_` simply ignores the key &mdash; `/api/apply` already
+sends it, so nothing breaks either way.
+
+> **Never remove a name from `HEADERS`.** An earlier draft of this README printed this array
+> without `skills`, which would have been destructive. `upsertRows_` builds a full-width row and
+> writes every index the array names, so a column that is *in the sheet* but *not in `HEADERS`*
+> is overwritten with `''` on every upsert &mdash; including every status change from the Tracker.
+> `readRows_` stops returning it too, so the re-read-and-merge in `/api/applications` cannot
+> recover it. Adding a name is safe; removing one destroys that column.
 
 **Historical rows keep working regardless.** `public/jobdims.js` derives both dimensions from
 whatever text a row carries (`arrangement` if present, else `jobType`, `location`, `title`), so the
@@ -305,6 +312,68 @@ Because the call is server-side, the `/exec` URL never reaches the browser and t
 preflight. Apps Script answers a POST with a 302 to `script.googleusercontent.com`; `fetch`
 follows it, so the JSON body arrives normally.
 
+## The Apps Script
+
+`gas/Code.gs` is the sheet's whole API, and the only backend both this app and the retired
+Job Tracker ever had. It lives here now; before, it existed only inside the Apps Script editor.
+
+### Deploying it
+
+Paste it into the Sheet's **Extensions &rarr; Apps Script**, then
+**Deploy &rarr; Manage deployments &rarr; &#9999; &rarr; Version: New version &rarr; Deploy**.
+
+- *Execute as:* **Me**
+- *Who has access:* **Anyone**
+
+**Editing the script does nothing until you deploy a new version.** A deployment is pinned to a
+code version, so the live `/exec` URL keeps serving the old code no matter how many times you save.
+This is the single most common way to be confused by this setup.
+
+### When it will not connect
+
+| Symptom | Cause |
+| --- | --- |
+| `403 Forbidden` on `/exec` | The deployment is not public. *Who has access* must be **Anyone** and *Execute as* must be **Me** &mdash; "User accessing the web app" forces a login and 403s anonymous calls. |
+| Worked, then stopped after you edited the script | You saved but did not deploy a **new version**. See above. |
+| `Unknown action: ping` | The deployed copy is older than `gas/Code.gs`. Re-paste and deploy a new version. |
+| `411 Length Required` from `curl` | curl on Windows drops the body when following Apps Script's 302. Not a server fault &mdash; use `GET /exec?action=list` to hand-test, or node's `fetch`. |
+
+**The test that settles it:** paste the `/exec` URL into an incognito window. Incognito carries no
+Google login, so `{"ok":true,"rows":[]}` there means the deployment is genuinely public. A sign-in
+page or a 403 means it is not.
+
+> **That URL is a credential.** It is unauthenticated and has full read/write on your sheet. Treat
+> it like a password, keep it in `.dev.vars` and the Pages secrets, and rotate it by deploying a
+> new version if it leaks.
+
+## Status, and the 30-day rule
+
+The Tracker's Status column is a dropdown. Picking a value POSTs to `/api/applications`, which
+re-reads the sheet, merges your new status onto the row it just read, and writes that whole row
+back. The re-read is what makes a full-row rewrite safe: `upsertRows_` would otherwise blank every
+column the browser did not send, and the browser's copy can be minutes old.
+
+The five statuses are **Applied &middot; In Progress &middot; Rejected &middot; Accepted &middot; No Reply**,
+defined once in `public/status.js` and imported by both the page and the Functions.
+
+**If a write fails**, the dropdown snaps back and says so. If the write may have *succeeded* and
+only the reply went missing, the page re-reads the sheet and shows what is actually there rather
+than guessing &mdash; "Could not confirm" rather than a false "Not saved".
+
+**The 30-day rule.** On load, `GET /api/applications` reports which rows have sat at Applied or
+In Progress for more than 30 days; the page writes those to **No Reply** and says which ones, above
+the tiles. Two deliberate refusals:
+
+- **`statusUpdatedAt` is not bumped** by the sweep, so "days idle" keeps reporting the row's true
+  age. Picking No Reply *by hand* does bump it &mdash; that is a decision you just made, not an
+  observation about silence. The browser never sends a timestamp; it sends `preserveTimestamp` and
+  the server supplies the value from the row it read.
+- **Blank or unrecognised statuses are never swept.** An unclassified cell is missing data, not an
+  old application. It displays as Applied, and picking a status from the dropdown writes it.
+
+**Only status is editable.** Everything else &mdash; a wrong company name, a bad URL &mdash; is fixed
+in the Sheet directly, then **Refresh**.
+
 ## Layout
 
 ```
@@ -314,6 +383,8 @@ public/            static frontend + the master profile (served AND bundled into
   budget.js          authoritative one-page clamp + verbatim backfill
   resume-pdf.js      one-page PDF renderer (measure, then draw)
   resume-docx.js     editable .docx renderer
+gas/
+  Code.gs            the Apps Script web app -- the sheet's entire API
 functions/
   api/analyze.js     Agent A
   api/tailor.js      Agent B
