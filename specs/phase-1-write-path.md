@@ -49,16 +49,22 @@ npm test
 Expect a pass and exit code 0. Before step 2, `npm test` must fail with the
 default `Error: no test specified` — confirm that first.
 
-Then the deploy check, which is the real point of this task:
+Then the deploy check, which is the real point of this task — and which must
+**not** be `wrangler pages dev`:
 
 ```powershell
-npx wrangler pages dev
+npx wrangler pages functions build --outdir .wrangler/fnbuild
 ```
 
-Add a throwaway `import { isValid } from "date-fns"` to
-`functions/api/applications.js`, hit `/api/applications`, and confirm it still
-responds. If the import fails to resolve, stop — every later task assumes it
-works. Remove the throwaway import before committing.
+```powershell
+Select-String -Path .wranglernbuild\*.js -Pattern "compromise|date-fns" -Quiet
+```
+
+The first must compile; the second must print `False`. Pages builds this repo
+with **no build command**, so it never runs `npm install` and `node_modules` is
+absent when it bundles `functions/`. `wrangler pages dev` resolves against your
+local `node_modules` and will happily pass while the real deploy fails with
+`Could not resolve "<package>"`. Only the compiled Worker tells the truth.
 
 ---
 

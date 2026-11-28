@@ -135,23 +135,43 @@ Nothing below gets hand-rolled if a maintained package does it. All MIT.
 
 | Package | Version | Where | Replaces hand-written |
 | --- | --- | --- | --- |
-| `vitest` | 5.1.2 | `devDependencies` | The test runner, and — via `vi.stubGlobal` and `vi.fn()` — the fake Apps Script the handler tests need. No `nock` or `msw` on top; that would be a second mock layer doing one job. |
-| `date-fns` | 4.4.0 | `dependencies` | ISO parsing, validity checking and day arithmetic in the 30-day rule. `parseISO` + `isValid` + `differenceInCalendarDays` instead of `new Date()` and `86_400_000`. |
-| `compromise` | 14.21.0 | `dependencies` | Verb detection for the "use different verbs" check. It knows `Built` and `Building` are the same verb and that `Delivered` is one; a first-word string comparison does not. |
-| `words-to-numbers` | 1.5.1 | `dependencies` | Finding numbers spelled as words (`two weeks`, `twenty-five`) for the numeral-consistency check. |
+| `vitest` | 5.1.2 | `devDependencies` | The test runner, and — via `vi.stubGlobal` and `vi.fn()` — the fake Apps Script the handler tests need. |
+| `compromise` | 14.21.0 | `devDependencies`, and `esm.sh` in the page | Verb lemmatisation and number tagging for the two Harvard writing checks. |
 
-**Why `dependencies` and not a CDN.** `date-fns`, `compromise` and
-`words-to-numbers` are all used **inside `functions/`**, never in the browser.
-That is a deliberate placement: it keeps the no-build-command deploy intact, adds
-nothing to page weight (`compromise` alone is ~250 KB), and means the only
-browser-loaded packages stay jspdf and docx on their existing CDN. Two pieces of
-logic move server-side to make this true — see Phase 1 Task 1.3 and Phase 3
-Task 3.4.
+**Corrected after the deploy failed.** This section originally said npm packages
+were "fine server-side" because "Cloudflare bundles `functions/` itself and
+resolves `node_modules` while doing it". **That is wrong.** The build log reads:
 
-**Verify on first deploy.** Pages installs `dependencies` and bundles Functions
-against them even with an empty build command, but this repo has never had a
-non-empty `dependencies`. Phase 1 must confirm a deployed Function can import
-`date-fns` before Phase 2 builds on it.
+```
+No build command specified. Skipping build step.
+Found Functions directory at /functions. Uploading.
+  ✘ Could not resolve "date-fns"
+  ✘ Could not resolve "compromise"
+```
+
+With no build command Pages never runs `npm install`, so `node_modules` does not
+exist when it bundles. **An npm import anywhere under `functions/` or `src/` is
+not a runtime risk — it fails the deploy.** The rule is therefore the opposite of
+what this section first said:
+
+- **Functions and `src/`**: relative imports only. No packages, ever, while the
+  build command stays empty.
+- **The browser**: packages load from `esm.sh`, as `resume-pdf.js` and
+  `resume-docx.js` already did for jsPDF and docx.
+- **Tests**: `devDependencies` freely — they never reach the deploy.
+
+So `src/stale.js` does plain `Date` arithmetic, and the writing checks moved to
+`public/writing.js` with `nlp` passed in: the page supplies the `esm.sh` copy,
+vitest supplies the installed one, and both run the same code.
+
+`date-fns` and `words-to-numbers` are both gone — the first because Pages cannot
+resolve it, the second because `clj-fuzzy` stops the Workers runtime booting.
+
+**How this got missed.** Phase 1 Task 1.1's deploy check ran `npx wrangler pages
+dev` locally, where `node_modules` *does* exist, so it passed. Local `pages dev`
+is not the deploy. The check that would have caught it is
+`npx wrangler pages functions build` plus grepping the compiled Worker for the
+package name — which is now Task 1.1's verification.
 
 **The one thing not replaced by a package.** `public/locations.js` stays.
 `us-state-codes` and `states-us` only map state names to codes; neither handles
