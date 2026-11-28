@@ -71,13 +71,12 @@ async function init() {
 
 /**
  * The status cell. A select rather than a pill, styled to read as one.
- * `is-ready` is added after insertion so the native chrome never flashes.
  */
 function statusSelect(row, status) {
   const options = STATUSES.map(
     (s) => `<option value="${esc(s)}"${s === status ? " selected" : ""}>${esc(s)}</option>`
   ).join("");
-  return `<select class="status-select is-ready" data-id="${esc(row.id)}" aria-label="Status for ${esc(row.company || "this application")}">${options}</select>`;
+  return `<select class="status-select" data-id="${esc(row.id)}" aria-label="Status for ${esc(row.company || "this application")}">${options}</select>`;
 }
 
 /**
@@ -93,18 +92,29 @@ function wireStatusEdits() {
 
 async function changeStatus(select) {
   const id = select.dataset.id;
-  if (inFlight.has(id)) return;
-
   const row = rows.find((r) => String(r.id) === id);
+
+  // The sweep writes without going through this function, so a row can be
+  // mid-write while its dropdown is still live. Say so rather than dropping
+  // the change silently.
+  if (inFlight.has(id)) {
+    select.value = statusOf(row);
+    showRowError(select, "Still syncing - try again in a moment.");
+    return;
+  }
+
+  // Compare against the status AS WRITTEN, not the normalised one. A blank or
+  // unrecognised cell displays as Applied, so comparing normalised values made
+  // picking Applied a no-op -- leaving the only rows that need correcting the
+  // only ones you could not correct.
   const previous = statusOf(row);
   const next = select.value;
-  if (next === previous) return;
+  if (next === previous && next === text(row.status)) return;
 
   const cell = select.closest(".status-cell");
   inFlight.add(id);
   select.disabled = true;
-  cell.classList.remove("is-failed");
-  cell.querySelector(".row-error")?.remove();
+  clearRowError(cell);
 
   try {
     const res = await fetch("./api/applications", {
@@ -119,23 +129,61 @@ async function changeStatus(select) {
     // the handler re-read the sheet, so its copy is the one that is true.
     Object.assign(row, data.row);
   } catch (err) {
-    // Snap back. A dropdown left showing Rejected after a failed write tells
-    // you the sheet says something it does not.
-    select.value = previous;
-    cell.classList.add("is-failed");
-    const note = document.createElement("span");
-    note.className = "row-error";
-    note.textContent = `Not saved: ${err.message}`;
-    cell.append(note);
+    // The write may have committed and only the reply gone missing -- a dropped
+    // connection after the upsert, or an expired Access session answering with
+    // a login page. Rolling back and claiming "not saved" would be its own lie,
+    // so re-read the sheet and show whatever it actually holds.
+    await reconcile(select, row, `Could not confirm: ${err.message}`);
     return;
   } finally {
     inFlight.delete(id);
     select.disabled = false;
   }
 
+  renderAll();
+}
+
+/**
+ * Ask the sheet what it holds and show that, instead of guessing from a
+ * request whose outcome we do not know.
+ */
+async function reconcile(select, row, message) {
+  try {
+    const res = await fetch("./api/applications");
+    const data = await res.json();
+    const fresh = (data.rows || []).find((r) => String(r.id) === String(row.id));
+    if (fresh) Object.assign(row, fresh);
+    renderAll();
+    showRowError(select, `${message} - showing what the sheet holds.`);
+  } catch {
+    select.value = statusOf(row);
+    showRowError(select, `${message} - reload to check.`);
+  }
+}
+
+function showRowError(select, message) {
+  const cell = select.closest(".status-cell");
+  clearRowError(cell);
+  cell.classList.add("is-failed");
+  const note = document.createElement("span");
+  note.className = "row-error";
+  note.textContent = message;
+  cell.append(note);
+}
+
+function clearRowError(cell) {
+  cell.classList.remove("is-failed");
+  cell.querySelector(".row-error")?.remove();
+}
+
+/** Every view that depends on status. renderMonths too: a row with no
+ *  appliedDate dates off statusUpdatedAt, so a status change moves it. */
+function renderAll() {
   renderKpis();
   renderStatus();
+  renderMonths();
   renderRows();
+  refreshFilterCounts();
 }
 
 /**
@@ -148,6 +196,12 @@ async function changeStatus(select) {
  */
 async function sweepStale() {
   if (!stale.length) return;
+
+  // Claim these rows for the duration: the sweep's POST makes two Apps Script
+  // round trips, so it is in flight for seconds, and a dropdown change to the
+  // same row in that window would race it.
+  const ids = stale.map(({ id }) => String(id));
+  for (const id of ids) inFlight.add(id);
 
   try {
     const res = await fetch("./api/applications", {
@@ -173,13 +227,12 @@ async function sweepStale() {
       names.length ? ` (${names.join(", ")})` : ""
     }.`);
 
-    renderKpis();
-    renderStatus();
-    renderRows();
+    renderAll();
   } catch (err) {
     // Not fatal: the rows you fetched are still worth showing.
-    note(`Could not apply the 30-day rule: ${err.message}`);
+    note(`Could not apply the 30-day rule: ${err.message} - reload to retry.`);
   } finally {
+    for (const id of ids) inFlight.delete(id);
     stale = [];
   }
 }
@@ -191,7 +244,9 @@ function note(text) {
     host = document.createElement("p");
     host.id = "sweep-note";
     host.className = "sweep-note";
-    $("no-match").after(host);
+    // Above the KPI tiles, not under the table: the numbers it just changed
+    // are at the top of the page.
+    $("kpis").before(host);
   }
   host.textContent = text;
 }
@@ -322,16 +377,18 @@ function renderRanked(id, counts) {
 
 function setupTable() {
   const select = $("status-filter");
-  const counts = statusCounts(rows);
+  // Every status, always. Building from what is present meant a sheet with no
+  // No Reply rows had no No Reply option -- and then the sweep moved rows into
+  // it with no way to filter to them.
   for (const status of STATUSES) {
-    if (!counts[status]) continue;
     const option = document.createElement("option");
     option.value = status;
-    option.textContent = `${status} (${counts[status]})`;
     select.appendChild(option);
   }
+  refreshFilterCounts();
 
   $("search").addEventListener("input", renderRows);
+
   select.addEventListener("change", renderRows);
   $("export").addEventListener("click", () => exportCsv(visibleRows()));
   wireStatusEdits();
@@ -354,6 +411,15 @@ function visibleRows() {
       .toLowerCase()
       .includes(term);
   });
+}
+
+/** Option labels carry live counts, so they are rewritten after every write. */
+function refreshFilterCounts() {
+  const counts = statusCounts(rows);
+  for (const option of $("status-filter").options) {
+    if (!option.value) continue;
+    option.textContent = `${option.value} (${counts[option.value] || 0})`;
+  }
 }
 
 function renderRows() {
