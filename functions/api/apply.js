@@ -9,6 +9,7 @@
  */
 
 import { json, fail } from "../../src/http.js";
+import { STATUSES } from "../../public/status.js";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
@@ -20,7 +21,7 @@ export async function onRequestPost({ request, env }) {
       analysis,
       pdfBase64,
       docxBase64,
-      status = "Applied",
+      status = STATUSES[0],
       notes = ""
     } = await request.json();
 
