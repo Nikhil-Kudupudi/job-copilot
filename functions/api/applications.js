@@ -6,6 +6,7 @@
  */
 
 import { json, fail } from "../../src/http.js";
+import { findStale } from "../../src/stale.js";
 
 export async function onRequestGet({ env }) {
   try {
@@ -35,7 +36,12 @@ export async function onRequestGet({ env }) {
     }
 
     const rows = Array.isArray(payload.rows) ? payload.rows : [];
-    return json({ rows, count: rows.length });
+
+    // The 30-day rule is answered here rather than in the browser: it keeps
+    // date-fns out of the page, and it keeps one implementation of the rule.
+    // Reporting only -- a GET that mutates the sheet is a trap. The caller
+    // decides whether to POST the updates back.
+    return json({ rows, count: rows.length, stale: findStale(rows) });
   } catch (err) {
     return fail(err);
   }
