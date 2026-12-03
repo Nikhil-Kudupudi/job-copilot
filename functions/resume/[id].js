@@ -1,5 +1,10 @@
 /** Serve an archived resume out of the private R2 bucket. */
 
+import profile from "../../public/profile.json";
+
+/** Whoever the profile belongs to, so the filename is not hard-coded to one person. */
+const WHO = String(profile?.name || "resume").replace(/[^A-Za-z0-9]+/g, "_");
+
 const TYPES = {
   pdf: "application/pdf",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -21,7 +26,7 @@ export async function onRequestGet({ params, request, env }) {
     headers: {
       "content-type": TYPES[format],
       // PDFs open in the browser; docx always downloads.
-      "content-disposition": `${format === "pdf" ? "inline" : "attachment"}; filename="Nikhil_Kudupudi_resume.${format}"`,
+      "content-disposition": `${format === "pdf" ? "inline" : "attachment"}; filename="${WHO}_resume.${format}"`,
       "cache-control": "private, max-age=3600"
     }
   });

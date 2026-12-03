@@ -182,7 +182,16 @@ In the project's settings add:
 
 Every push to `main` redeploys.
 
-> **Keep the repo private.** `profile.json` contains your email, phone and address.
+> **`public/profile.json` in this repo is sample data.** Replace it with your own before
+> generating anything real &mdash; and keep your copy out of git, since it holds your email,
+> phone and address:
+>
+> ```bash
+> git update-index --skip-worktree public/profile.json
+> ```
+>
+> That keeps your edits local while leaving the sample committed, so the build still works for
+> anyone who clones. Undo it with `--no-skip-worktree` if you ever need to change the sample.
 
 > **Recommended:** put [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/)
 > in front of the Pages project (free, email-gated to you). Otherwise anyone who finds the URL can

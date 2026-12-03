@@ -180,7 +180,8 @@ function fileName(format) {
   const company = (state.analysis?.company || "Resume")
     .replace(/[^A-Za-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
-  return `Nikhil_Kudupudi_${company || "Resume"}.${format}`;
+  const who = (state.profile?.name || "Resume").replace(/[^A-Za-z0-9]+/g, "_");
+  return `${who}_${company || "Resume"}.${format}`;
 }
 
 /* --------------------------------------------------------------- render */
