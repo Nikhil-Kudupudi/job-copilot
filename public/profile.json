@@ -1,0 +1,157 @@
+{
+  "name": "Alex Rivera",
+  "headline": "Data Engineer",
+  "yearsExperience": 3.5,
+  "contacts": {
+    "location": "Boston, MA",
+    "email": "alex.rivera@example.com",
+    "phone": "+1 555 0100",
+    "linkedin": "https://www.linkedin.com/in/example-profile/",
+    "github": "https://github.com/example-user",
+    "portfolio": "https://example-user.github.io/portfolio/"
+  },
+  "summary": "Data engineer with 3+ years building batch and streaming pipelines on cloud warehouses. Comfortable owning a dataset end to end: ingestion, modelling, tests, and the dashboard someone actually reads. Recent work has focused on LLM-backed services and the evaluation harnesses that keep them honest.",
+  "skills": {
+    "Core": ["Python", "SQL", "TypeScript", "Java", "Bash", "Git"],
+    "Platforms": ["AWS", "GCP", "Snowflake", "Cloudflare Workers"],
+    "Pipelines & orchestration": [
+      "Airflow",
+      "Prefect",
+      "dbt",
+      "Kafka",
+      "Spark Structured Streaming",
+      "Polars",
+      "Pandas"
+    ],
+    "Data quality & dashboards": [
+      "dbt tests",
+      "Great Expectations",
+      "Streamlit",
+      "Looker",
+      "Metabase"
+    ],
+    "AI & ML": [
+      "LangChain",
+      "LangGraph",
+      "RAG",
+      "FAISS",
+      "scikit-learn",
+      "XGBoost",
+      "MLflow",
+      "Ragas",
+      "Prompt evaluation"
+    ],
+    "DevOps": ["Docker", "GitHub Actions", "Terraform"],
+    "Backend engineering": ["FastAPI", "Flask", "PostgreSQL", "REST", "Alembic"]
+  },
+  "experience": [
+    {
+      "company": "Northwind Analytics",
+      "location": "Boston, MA",
+      "dates": "Jun 2023 - Present",
+      "defaultTitle": "Data Engineer",
+      "titleOptions": ["Data Engineer", "Analytics Engineer"],
+      "tech": [
+        "Python",
+        "SQL",
+        "Airflow",
+        "dbt",
+        "Snowflake",
+        "Kafka",
+        "Spark",
+        "AWS",
+        "Docker",
+        "GitHub Actions",
+        "Terraform"
+      ],
+      "bullets": [
+        "Rebuilt the nightly ingestion DAG so a single failed source no longer blocks the other eleven, cutting mean time to recovery from hours to minutes.",
+        "Modelled the order and shipment domains in dbt with staging and mart layers, and added schema tests on every primary key.",
+        "Moved clickstream ingestion from hourly batch to Kafka plus Spark Structured Streaming, bringing dashboard lag from 60 minutes to under 2.",
+        "Cut Snowflake spend by roughly 30% by clustering the two largest tables and retiring eight unused models.",
+        "Added freshness and row-count checks that page the on-call engineer before a stakeholder notices a stale dashboard.",
+        "Wrote the runbook and onboarding docs for the pipeline, which two later hires used without needing a walkthrough.",
+        "Introduced CI on the dbt project so a failing test blocks the merge rather than surfacing in production.",
+        "Partnered with analysts to retire a spreadsheet process that had quietly diverged from the warehouse for a year."
+      ]
+    },
+    {
+      "company": "Greenfield Software",
+      "location": "Remote",
+      "dates": "Jan 2022 - May 2023",
+      "defaultTitle": "Software Engineer",
+      "titleOptions": ["Software Engineer", "Backend Engineer"],
+      "tech": [
+        "Python",
+        "FastAPI",
+        "PostgreSQL",
+        "Alembic",
+        "Redis",
+        "Docker",
+        "pytest",
+        "AWS",
+        "REST",
+        "SQLAlchemy",
+        "Git"
+      ],
+      "bullets": [
+        "Built and shipped the public REST API that three customer integrations now run on, including auth, pagination and rate limiting.",
+        "Replaced offset pagination with keyset pagination on the busiest endpoint, holding response times flat as the table grew past 10M rows.",
+        "Added Alembic migrations to a project that had been editing schemas by hand, making deploys repeatable and reversible.",
+        "Raised test coverage on the billing module from near zero to the point where a refactor could be done without fear.",
+        "Instrumented the service with structured logging and traces, which cut debugging time on production incidents.",
+        "Reviewed pull requests for a team of five and wrote the style guide the team still uses.",
+        "Containerised local development so a new engineer could run the stack on day one.",
+        "Handled on-call rotation and wrote postmortems for two customer-visible incidents."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "school": "Example State University",
+      "location": "Boston, MA",
+      "degree": "M.S. in Data Analytics Engineering",
+      "gpa": "3.8/4.0",
+      "dates": "Sep 2023 - May 2025"
+    },
+    {
+      "school": "Example Institute of Technology",
+      "location": "Chennai, India",
+      "degree": "B.E. in Computer Science",
+      "gpa": "3.6/4.0",
+      "dates": "Aug 2017 - May 2021"
+    }
+  ],
+  "projects": [
+    {
+      "name": "Streaming news analytics pipeline",
+      "tech": ["Kafka", "Spark", "dbt", "Snowflake", "Airflow"],
+      "bullet": "End-to-end pipeline ingesting breaking headlines, scoring sentiment in a streaming job, and modelling the results into trend tables with a Streamlit dashboard on top."
+    },
+    {
+      "name": "Retrieval evaluation harness",
+      "tech": ["Python", "FAISS", "Ragas", "LangChain", "pytest"],
+      "bullet": "Golden-set harness scoring a RAG system on Recall@k, MRR and faithfulness, comparing dense, hybrid and reranked retrieval, wired into CI as a regression gate."
+    },
+    {
+      "name": "Warehouse cost monitor",
+      "tech": ["SQL", "dbt", "Python", "Metabase"],
+      "bullet": "Model and dashboard attributing warehouse spend per team and per model, which surfaced the eight unused models later retired."
+    },
+    {
+      "name": "Fraud detection analysis",
+      "tech": ["DuckDB", "Python", "scikit-learn", "XGBoost"],
+      "bullet": "Analysis of a 6M-row synthetic payments log establishing that fraud occurs in only two transaction types and that no per-customer history exists, then a model evaluated on PR-AUC given a 0.13% positive rate."
+    },
+    {
+      "name": "Browser form autofill extension",
+      "tech": ["TypeScript", "Playwright", "Zod", "LLM APIs"],
+      "bullet": "Cross-browser extension that detects and fills application forms from a local profile, with an opt-in model fallback that receives only form shape and never profile values."
+    },
+    {
+      "name": "Personal finance ETL",
+      "tech": ["Python", "Prefect", "PostgreSQL", "Docker"],
+      "bullet": "Scheduled pipeline normalising transactions from several account exports into one schema, with reconciliation checks that flag any month that fails to balance."
+    }
+  ]
+}
