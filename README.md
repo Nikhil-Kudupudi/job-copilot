@@ -136,7 +136,7 @@ Free Gemini key from <https://aistudio.google.com/apikey>, then:
 cp .dev.vars.example .dev.vars
 ```
 
-Put the key in `MODEL_API_KEY`. `APPS_SCRIPT_URL` is already filled in with your tracker endpoint.
+Put the key in `MODEL_API_KEY`, and your deployed Apps Script `/exec` URL (see [The Apps Script](#the-apps-script)) in `APPS_SCRIPT_URL`.
 
 ### 3. R2 bucket (for archiving resumes)
 
@@ -392,18 +392,24 @@ public/            static frontend + the master profile (served AND bundled into
   budget.js          authoritative one-page clamp + verbatim backfill
   resume-pdf.js      one-page PDF renderer (measure, then draw)
   resume-docx.js     editable .docx renderer
+  dashboard.html/.js/.css  tracker dashboard; status.js, location(s).js, jobdims.js, metrics.js feed it
 gas/
   Code.gs            the Apps Script web app -- the sheet's entire API
 functions/
   api/analyze.js     Agent A
   api/tailor.js      Agent B
   api/apply.js       R2 archive + sheet upsert
+  api/applications.js  read the sheet back / update status (dashboard)
   resume/[id].js     streams an archived resume from R2
 src/
   model.js           OpenAI-compatible provider adapter
   schema.js          structured-output schemas for both agents
   score.js           deterministic fit scoring (see below)
+  stale.js           30-day No Reply rule
   http.js            JSON response helpers
+test/                vitest suites (`npm test`)
+specs/               phase-by-phase design specs
+.claude/             Claude Code launch config for the dev server
 ```
 
 ## Editing your profile
